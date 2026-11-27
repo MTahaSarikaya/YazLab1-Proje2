@@ -1,0 +1,31 @@
+# Grafana ClickHouse veri kaynağı — otomatik tanımlanır.
+#
+# Elle kurulum yok: dashboard'un başka bir bilgisayarda sıfırdan açılması
+# gerektiği için veri kaynağı da imaja gömülü provisioning ile geliyor
+# (teslim şartı: sistem başka makinede yeniden çalıştırılabilmeli).
+#
+# Aşama 1'in 3. kanıt testinde bu kaynağın "yeşil" olması bekleniyor.
+
+apiVersion: 1
+
+datasources:
+  - name: ClickHouse
+    # Dashboard JSON'ları veri kaynağına bu uid ile bağlanır; uid sabit
+    # kalmazsa panel sorguları başka makinede kopar.
+    uid: clickhouse
+    type: grafana-clickhouse-datasource
+    access: proxy
+    isDefault: true
+    editable: false
+    jsonData:
+      host: clickhouse
+      port: 8123
+      protocol: http
+      secure: false
+      username: default
+      defaultDatabase: traffic_db
+      # Grafana zaman aralığı filtrelerini bu sütun üzerinden kurar.
+      # init.sql'de MATERIALIZED olarak tanımlı.
+      defaultTable: junction_metrics
+    secureJsonData:
+      password: ""

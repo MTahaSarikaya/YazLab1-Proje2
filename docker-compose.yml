@@ -1,0 +1,187 @@
+# Gerçek Zamanlı Adaptif Trafik Sinyal Kontrol Sistemi — tüm yığın
+#
+# Hedef: tek komutla ayağa kalkmak.
+#   docker compose up -d
+#
+# Servis sorumlulukları (CONTRACT.md §1 ve §2):
+#   kafka            akışın omurgası, KRaft modu (Zookeeper yok)
+#   clickhouse       analitik saklama, şema init.sql'den otomatik kurulur
+#   grafana          canlı dashboard, veri kaynağı provisioning ile gömülü
+#   spark            akış analizi; koşu başına "exec" ile iş başlatılır
+#   decision_service eşik kurallarını uygulayan ayrı süreç
+#   sumo             simülasyon; sürekli ayakta durmaz, koşu başına çağrılır
+#
+# Ayarlar koda gömülmez: hepsi config.yaml'dan okunur. Burada yalnızca
+# servis adreslerini ortam değişkeniyle eziyoruz, çünkü container içinden
+# "kafka:9092", host'tan "localhost:29092" geçerli.
+
+name: adaptive-traffic-control
+
+services:
+
+  # -------------------------------------------------------------------
+  # Kafka — KRaft modunda tek düğüm
+  #
+  # Çift listener şart: Spark ve karar servisi container ağından
+  # kafka:9092'ye bağlanır, geliştirme sırasında host'tan çalıştırdığımız
+  # script'ler ise localhost:29092'ye. Tek listener ile biri mutlaka kopar.
+  # -------------------------------------------------------------------
+  kafka:
+    image: apache/kafka:3.7.1
+    container_name: atc-kafka
+    ports:
+      - "29092:29092"
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092,CONTROLLER://0.0.0.0:9093,PLAINTEXT_HOST://0.0.0.0:29092
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,PLAINTEXT_HOST://localhost:29092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      # Tek düğüm olduğu için replikasyon faktörleri 1 olmak zorunda.
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      # Topic'leri elle oluşturmuyoruz; ilk yazımda açılsınlar.
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+      CLUSTER_ID: adaptive-traffic-kraft-1
+    volumes:
+      - kafka_data:/var/lib/kafka/data
+    healthcheck:
+      # Broker gerçekten istek karşılıyor mu — sadece port açık mı değil.
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list || exit 1"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+      start_period: 20s
+
+  # -------------------------------------------------------------------
+  # ClickHouse — init.sql ilk açılışta otomatik çalışır
+  #
+  # Veri adlandırılmış volume'de tutuluyor, bind mount değil: Windows'ta
+  # bind mount izinleri ClickHouse'un veri dizinini bozuyor.
+  # -------------------------------------------------------------------
+  clickhouse:
+    image: clickhouse/clickhouse-server:24.8
+    container_name: atc-clickhouse
+    ports:
+      - "8123:8123"
+    environment:
+      CLICKHOUSE_DB: traffic_db
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: 1
+    volumes:
+      - clickhouse_data:/var/lib/clickhouse
+      - ./infra/clickhouse/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    ulimits:
+      nofile:
+        soft: 262144
+        hard: 262144
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:8123/ping || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
+
+  # -------------------------------------------------------------------
+  # Grafana — veri kaynağı ve dashboard provisioning ile gömülü
+  # -------------------------------------------------------------------
+  grafana:
+    image: grafana/grafana:11.2.0
+    container_name: atc-grafana
+    ports:
+      - "3000:3000"
+    environment:
+      GF_INSTALL_PLUGINS: grafana-clickhouse-datasource
+      # Demo sırasında giriş ekranıyla uğraşmamak için anonim erişim açık.
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./infra/grafana/provisioning:/etc/grafana/provisioning:ro
+    depends_on:
+      clickhouse:
+        condition: service_healthy
+
+  # -------------------------------------------------------------------
+  # Spark — sürekli ayakta durur, iş koşu başına exec ile başlatılır
+  #
+  # Container'ın kendisi bir iş çalıştırmaz. run_experiments.py her koşu
+  # için şunu çağırır:
+  #   docker compose exec -d spark /usr/local/bin/run_spark.sh --run-id ...
+  # Bu yüzden ana süreç sadece bekliyor.
+  # -------------------------------------------------------------------
+  spark:
+    build:
+      context: .
+      dockerfile: infra/spark/Dockerfile
+    container_name: atc-spark
+    command: ["sleep", "infinity"]
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      CLICKHOUSE_HOST: clickhouse
+      CLICKHOUSE_PORT: "8123"
+    volumes:
+      - ./spark:/opt/spark-app
+      - ./config.yaml:/app/config.yaml:ro
+    depends_on:
+      kafka:
+        condition: service_healthy
+      clickhouse:
+        condition: service_healthy
+
+  # -------------------------------------------------------------------
+  # Karar servisi — Spark'tan ayrı süreç (puanlanan gereksinim)
+  # -------------------------------------------------------------------
+  decision_service:
+    build:
+      context: .
+      dockerfile: infra/decision_service/Dockerfile
+    container_name: atc-decision
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      CLICKHOUSE_HOST: clickhouse
+      CLICKHOUSE_PORT: "8123"
+      CONFIG_PATH: /app/config.yaml
+    volumes:
+      - ./decision_service:/app/decision_service
+      - ./config.yaml:/app/config.yaml:ro
+    depends_on:
+      kafka:
+        condition: service_healthy
+      clickhouse:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # -------------------------------------------------------------------
+  # SUMO — koşu başına çalışan tek seferlik servis
+  #
+  # "sim" profilinde olduğu için "docker compose up" onu başlatmaz.
+  # "docker compose run --rm sumo ..." çağrısı profili kendiliğinden
+  # etkinleştirir, ek bayrak gerekmez.
+  # -------------------------------------------------------------------
+  sumo:
+    build:
+      context: .
+      dockerfile: infra/sumo/Dockerfile
+    profiles: ["sim"]
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      CLICKHOUSE_HOST: clickhouse
+      CLICKHOUSE_PORT: "8123"
+    volumes:
+      - ./sumo:/app/sumo
+      - ./config.yaml:/app/config.yaml:ro
+      # Koşu çıktıları (tripinfo, summary) host'a düşsün ki
+      # analyze_results.py container'sız okuyabilsin.
+      - ./experiments/outputs:/app/experiments/outputs
+
+volumes:
+  kafka_data:
+  clickhouse_data:
+  grafana_data:

@@ -1,0 +1,304 @@
+# YazLab I — Proje 2 · Durum Notu
+
+**Gerçek Zamanlı Büyük Veri Tabanlı Adaptif Trafik Sinyal Kontrol Sistemi**
+
+Bu dosya projenin o anki durumunu tek yerde toplar: nerede kaldık, en son ne
+yapıldı, sırada ne var. Paralel çalışırken ikimizin de aynı resme bakması
+için tutulur. Değişiklik yapan günceller ve koduyla aynı commit'te gönderir.
+
+**Son güncelleme:** 27 Kasım 2026
+
+---
+
+## 1. Tek cümleyle durum
+
+Altyapı ayakta ve **Aşama 1'in üç kanıt testi de geçti**. `docker compose
+up -d` ile Kafka, ClickHouse, Grafana, Spark ve karar servisi kalkıyor;
+Kafka → Spark → ClickHouse → Grafana yolu uçtan uca doğrulandı. SUMO ağı ve
+gerçek Spark işi (Mustafa'nın tarafı) henüz yok.
+
+## 2. En son ne yapıldı
+
+- Repo oluşturuldu, `git init` yapıldı (dal: `main`).
+- GitHub remote'u `origin` olarak tanımlandı, **push edilmedi**.
+- Dizin iskeleti kuruldu (aşağıda).
+- `README.md` yazıldı: problem tanımı, mimari şeması, teknoloji tablosu,
+  senaryo ve metrik listeleri, teslim tarihleri.
+- `.gitignore` yazıldı: SUMO çıktıları, OSM dump'ları, container volume'leri,
+  `.env`.
+- `.env.example` yazıldı: yalnızca 3 adres değişkeni, hiçbir değer yok.
+- **27 Kasım:** İş bölümü kesinleşti (aşağıda), klasör adları CONTRACT v2.2
+  ile eşitlendi, `.gitignore` / `.env.example` / README yeni yapıya uyarlandı.
+- **27 Kasım:** `CONTRACT.md` (v2.2), `config.yaml` (v2.2) ve
+  `.gitattributes` repoya eklendi — sözleşme dosyalarının üçü de yerinde.
+  YAML doğrulandı (`--end` 920, 3 kavşak, 270 beklenen pencere, 18 koşu,
+  tohumlar ayrık, eşik sıralaması tutarlı) ve kontratta geçen 20 sabit
+  `config.yaml` ile karşılaştırıldı; uyuşmazlık yok.
+- **27 Kasım:** Altyapı dosyaları yazıldı — `docker-compose.yml` (5 servis
+  + profilli `sumo`), `infra/clickhouse/init.sql` (4 tablo), Spark / SUMO /
+  karar servisi Dockerfile'ları, `infra/spark/run_spark.sh`,
+  `spark/spark_skeleton.py` ve Grafana ClickHouse veri kaynağı
+  provisioning'i. YAML, Python ve shell sözdizimi doğrulandı;
+  `docker compose config` dosyayı geçerli buldu.
+- **27 Kasım — kanıt testleri koşuldu, üçü de geçti:**
+  1. Kafka yaz-oku: container içinden (`kafka:9092`) ve Windows host'tan
+     (`localhost:29092`) ayrı ayrı mesaj yazılıp geri okundu.
+  2. SUMO sürümü: yerelde ve container'da `Eclipse SUMO sumo Version 1.20.0`,
+     birebir aynı.
+  3. `run_spark.sh` → `spark_skeleton.py`: Kafka'dan 30 satır okundu,
+     ClickHouse'a yazıldı, `batch_id = -1` hazır sinyali çalıştı,
+     MATERIALIZED `event_time` sütunu doldu. Grafana ClickHouse veri
+     kaynağı sağlık kontrolü `OK` döndü.
+  Test verileri (smoke topic'leri, `run_id = smoke_test` satırları,
+  checkpoint) sonrasında temizlendi.
+
+## 3. Proje ne yapacak (özet)
+
+Birbirine bağlı üç sinyalize kavşak SUMO'da simüle edilir. Araç ve kavşak
+verisi TraCI ile okunup Kafka'ya akıtılır, Spark Structured Streaming kısa
+zaman pencerelerinde gösterge üretir, ayrı bir karar servisi eşik kurallarını
+uygulayıp SUMO'daki aktif sinyal planını TraCI ile değiştirir.
+
+```
+SUMO (TraCI) → producer → Kafka → Spark Structured Streaming
+                                        ├→ ClickHouse → Grafana
+                                        └→ karar servisi → SUMO (TraCI)
+```
+
+**Makine öğrenmesi ve pekiştirmeli öğrenme yok** — doküman ikisini de
+yasaklıyor. Karar mantığı eşik kuralları: kavşak başına düşük/orta/yüksek
+yoğunluk seviyeleri, artı plan salınımını engellemek için hysteresis ve
+minimum kontrol aralığı.
+
+**Kritik tasarım kuralı:** Spark sadece gösterge üretir, sinyal planına
+dokunmaz. Plan değişikliği kararı ve uygulaması ayrı serviste durur. Bu
+puanlanan bir gereksinim, tercih meselesi değil.
+
+## 4. Repo ve dosya düzeni
+
+Dal: `main` · Remote: `origin` tanımlı, **henüz push edilmedi**.
+
+### 4.1. Şu an var olan dosyalar
+
+Klasör adları 27 Kasım'da CONTRACT v2.2 ile birebir eşleşecek şekilde
+düzeltildi.
+
+```
+YazLab1-Proje2/
+├── CONTRACT.md                arayüz sözleşmesi (v2.2)
+├── config.yaml                çalışma zamanı ayarları (v2.2)
+├── .gitattributes             *.sh text eol=lf
+├── README.md                  proje tanıtımı
+├── .gitignore                 OSM dump, koşu çıktıları, volume'ler, .env
+├── .env.example               yalnızca 3 adres değişkeni (config.yaml ezmesi)
+├── sumo/
+│   ├── network/.gitkeep       .net.xml + tls.add.xml buraya
+│   └── scenarios/.gitkeep     3 senaryo .rou.xml buraya
+├── docker-compose.yml         tum yigin (kafka, clickhouse, grafana, spark, karar servisi)
+├── spark/
+│   └── spark_skeleton.py      Asama 1 kanit testi iskeleti
+├── decision_service/
+│   └── main.py                Asama 1 yer tutucusu
+├── infra/
+│   ├── clickhouse/init.sql    4 tablo, tek sema kaynagi
+│   ├── decision_service/Dockerfile
+│   ├── grafana/provisioning/datasources/clickhouse.yml
+│   ├── spark/Dockerfile
+│   ├── spark/run_spark.sh     spark-submit sarmalayicisi (LF)
+│   └── sumo/Dockerfile
+├── experiments/
+│   ├── .gitkeep
+│   └── outputs/.gitkeep
+└── docs/
+    ├── DURUM.md               bu dosya
+    └── diagrams/.gitkeep
+```
+
+Kalan `.gitkeep` dosyaları sadece git'in boş dizini takip etmesi için var;
+gerçek dosya eklenince silinir. `sumo/` ve `experiments/` hâlâ boş.
+
+Servisler ve portlar: Kafka `localhost:29092` (container içinden
+`kafka:9092`), ClickHouse `localhost:8123`, Grafana `localhost:3000`.
+`sumo` servisi `sim` profilinde olduğu için `docker compose up` ile
+kalkmaz; koşu başına `docker compose run --rm sumo ...` ile çağrılır.
+
+### 4.2. Hangi dosya nereye yazılacak
+
+Kesin liste `CONTRACT.md` dosyasında. Özet:
+
+| Yol | Sahip | Ne olacak |
+| --- | --- | --- |
+| `sumo/network/map.net.xml` | Mustafa | netconvert çıktısı, üç kavşaklı ağ |
+| `sumo/network/tls.add.xml` | Mustafa | fixed / plan_1 / plan_2 sinyal planları |
+| `sumo/scenarios/*.rou.xml` | Mustafa | normal, surge, lane_drop |
+| `sumo/traci_bridge.py` | Mustafa | TraCI döngüsü, Kafka yazma, komut uygulama |
+| `spark/streaming_job.py` | Mustafa | pencere tabanlı gösterge hesabı |
+| `config.yaml` kavşak/şerit bölümü | Mustafa | gerçek ID'ler |
+| `docker-compose.yml` | Taha | tüm yığın |
+| `infra/clickhouse/init.sql` | Taha | 4 tablo, tek şema kaynağı |
+| `infra/spark/run_spark.sh` | Taha | Spark çalıştırma script'i (LF) |
+| `spark/spark_skeleton.py` | Taha | 1. aşama kanıt testi iskeleti |
+| `decision_service/main.py` | Taha | eşik kuralları, hysteresis, plan seçimi |
+| `decision_service/fake_producer.py` | Taha | bağımsız test üreteci |
+| `infra/grafana/provisioning/` | Taha | datasource + dashboard JSON |
+| `experiments/run_experiments.py` | Taha | 18 koşu otomasyonu |
+| `experiments/analyze_results.py` | Taha | tablolar ve grafikler |
+| `docs/` | İkisi | rapor ve mimari çizimleri |
+
+### 4.3. Uyulacak kurallar
+
+- **Parametreler koda gömülmez.** Eşik değerleri, topic adları, pencere
+  süreleri, tohumlar — hepsi `config.yaml`'dan okunur. Yeni bir parametre
+  eklerken önce oraya eklenir. Servis adresleri (`KAFKA_BOOTSTRAP_SERVERS`,
+  `CLICKHOUSE_HOST`, `CLICKHOUSE_PORT`) ortam değişkeniyle ezilebilir;
+  adları `.env.example` dosyasında.
+- **`.env` asla commit edilmez.** `.gitignore`'da, öyle kalacak.
+- **Spark karar vermez.** `spark/` altında sinyal planı değiştiren kod
+  olmayacak; o iş `decision_service/` içinde. Bu puanlanan bir gereksinim.
+- **SUMO çıktıları commit edilmez** (`tripinfo*.xml`, `summary*.xml` vb.).
+  Yeniden üretilebilir ve büyükler; `.gitignore`'da zaten dışlandılar.
+- **Türkçe:** kod yorumları, commit mesajları, README, rapor.
+  **İngilizce:** yalnızca kodun kendisi — değişken/fonksiyon/dosya adları,
+  Kafka topic ve JSON alan adları, ClickHouse tablo ve sütun adları
+  (bunlar kontratta dondurulmuş, çevrilmez).
+
+## 5. Sırada ne var
+
+1. **Gerçek koridoru seç.** Birbirini gerçekten etkileyen üç bağlantılı
+   sinyalize kavşak. OpenStreetMap'ten dışa aktar.
+2. **`netconvert` ile dönüştür.** Dönüşümden sonra kavşakların trafik
+   ışıklarını ve bağlantılarını koruduğunu doğrula — OSM verisi çoğu zaman
+   eksik gelir, bu adım sanıldığından uzun sürer.
+3. **SUMO'dan Kafka'ya tek bir kayıt geçir.** Bu yol çalışana kadar başka
+   hiçbir şeyin anlamı yok; yığının geri kalanı buna asılı.
+
+Grafana'yla veya raporla başlamayın. Uzun olan kalem altyapı.
+
+## 6. Riskler ve açık konular
+
+- **Kapalı döngü gecikmesi — en büyük teknik risk.** Spark Structured
+  Streaming micro-batch çalışır, yani kararın SUMO'ya dönmesi saniyeler alır.
+  Simülasyon adım uzunluğu bu gecikmeye göre ayarlanmazsa plan değişiklikleri
+  geç gelir ve adaptif kontrol sabit zamanlıdan **kötü** çıkabilir. Henüz
+  ölçüm yapılmadı.
+- **Eşik ayarı raporun olup olmayacağını belirliyor.** Sınırlar çok düşük
+  olursa plan sürekli değişir; çok yüksek olursa hiç tetiklenmez, adaptif ile
+  sabit aynı sonucu verir ve raporda gösterecek iyileşme kalmaz. Sona bu iş
+  için zaman ayırın.
+- **Kaynak tüketimi.** Spark + Kafka + ClickHouse + SUMO aynı anda çalışacak.
+  Ekibin makinelerinde test edilmedi.
+- **Hocaya sorulacak:** puanlama kırılımı dokümanda verilmemiş. 1. projede
+  100 puanın sekiz kaleme dağılımı yazılıydı, bu dokümanda yok. Hangi bölümün
+  (dashboard, deney tasarımı, tek komutla ayağa kalkma) ne kadar ağırlık
+  taşıdığı bilinmeden zaman bütçesi körlemesine kuruluyor.
+- **Doğrulandı — `eclipse-sumo` tek başına yetmiyor.** `pip install
+  eclipse-sumo==1.20.0` kurulumundan sonra `sumo --version` 1.20.0 veriyor
+  ama `import traci` ve `import sumolib` **ModuleNotFoundError** atıyor.
+  `traci_bridge.py` bu ikisini kullanacağı için `traci==1.20.0` ve
+  `sumolib==1.20.0` ayrıca kurulmalı; SUMO Dockerfile'ında eklendi, yerel
+  kurulumda da gerekiyor. CONTRACT §1'deki bağımlılık listesi bu yönüyle
+  eksik.
+
+- **Bekleyen iş — ilk push çakışacak.** Repo GitHub'da "Add a README"
+  seçeneğiyle açıldığı için uzakta otomatik bir commit var
+  (`f33ad07`, içinde yalnızca `README.md`); yereldeki geçmiş ise ayrı
+  başladı. Ortak ata olmadığından `git push` reddedilir. Karar:
+  `git pull --allow-unrelated-histories origin main` ile birleştirip çakışan
+  README'yi elle düzeltmek. Henüz yapılmadı.
+
+## 7. İş ayrımı
+
+Ekip **2 kişi**: Muhammed Taha Sarıkaya (241307012) ve Mustafa Altay
+(241307117).
+
+### Kesinleşen dağılım (27 Kasım 2026)
+
+**Mustafa — simülasyon, veri köprüsü ve Spark analizi**
+
+| Parça | Dosya |
+| --- | --- |
+| Koridor seçimi, OSM → netconvert → netedit temizliği | `sumo/network/` |
+| Gerçek kavşak / main-side şerit / çevrim bilgilerinin girilmesi | `config.yaml` |
+| Sinyal planları (fixed, plan_1, plan_2) | `sumo/network/tls.add.xml` |
+| 3 senaryo (normal, surge, lane_drop) | `sumo/scenarios/` |
+| TraCI köprüsü: ham veri üretimi, komut dinleme, gecikme kaydı | `sumo/traci_bridge.py` |
+| Spark Structured Streaming işi | `spark/streaming_job.py` |
+
+**Taha — altyapı, veritabanı, karar servisi, dashboard ve deneyler**
+
+| Parça | Dosya |
+| --- | --- |
+| Tek komutla kalkan altyapı (Kafka, Spark, ClickHouse, Grafana, SUMO, karar servisi) | `docker-compose.yml`, `infra/` |
+| Spark çalıştırma script'i ve boş iskelet | `infra/spark/run_spark.sh`, `spark/spark_skeleton.py` |
+| ClickHouse şeması (4 tablo, tek şema kaynağı) | `infra/clickhouse/init.sql` |
+| Karar servisi: seviye sınıflandırma, hysteresis, plan seçimi | `decision_service/` |
+| Bağımsız test üreteci | `decision_service/fake_producer.py` |
+| Grafana dashboard (provisioning ile gömülü) | `infra/grafana/provisioning/` |
+| 18 koşunun otomasyonu | `experiments/run_experiments.py` |
+| Sonuç analizi, karşılaştırma tabloları ve grafikler | `experiments/analyze_results.py` |
+
+**Rapor:** herkes kendi bölümünü yazar, sonunda birlikte tek dilden geçirilir.
+
+### Aşamalar
+
+| Aşama | Mustafa | Taha |
+| --- | --- | --- |
+| 1 — Altyapı ve harita | Yerel SUMO 1.20.0 ile OSM temizliği, kavşak/şerit ID'lerinin `config.yaml`'a girilmesi | `docker-compose.yml`, `init.sql`, Dockerfile'lar, `run_spark.sh`, `spark_skeleton.py` |
+| 2 — Karar motoru ve senaryolar | `tls.add.xml`, 3 senaryo, plan ön testi, `setProgram` geçiş kontrolü, `traci_bridge.py` producer kısmı | `decision_service/main.py`, `fake_producer.py` |
+| 3 — Grafana ve Spark | `streaming_job.py`, `traci_bridge.py` komut dinleme + gecikme kaydı | Grafana dashboard |
+| 4 — Entegrasyon ve kalibrasyon | Ortak: kapalı döngü, yalnız [1, 2] kalibrasyon tohumlarıyla eşik ayarı | Ortak |
+| 5 — Deneyler, analiz, rapor | SUMO/Spark pürüzleri, kendi rapor bölümleri | 18 koşu, analiz, tablolar ve grafikler |
+
+**1. aşama kanıt testleri** (ikisi birlikte doğrular):
+
+1. Kafka'ya hem host'tan (`localhost:29092`) hem container içinden
+   (`kafka:9092`) yaz-oku.
+2. `eclipse-sumo==1.20.0` sürümünün yerelde ve container'da eşit olması.
+3. `spark_skeleton.py`'nin Kafka'dan okuyup ClickHouse'a en az bir satır
+   yazması, `SELECT event_time` ile MATERIALIZED sütunun dolu görünmesi ve
+   Grafana veri kaynağının yeşil olması.
+
+### Sözleşme dosyaları
+
+Arayüz kaymasını önlemek için üç dosya repoda durur ve tek doğruluk kaynağı
+sayılır:
+
+- `CONTRACT.md` (v2.2) — servisler arası arayüzler, sabit imaj/paket
+  sürümleri, kesin metrik formülleri, Kafka JSON şemaları, CLI sözleşmeleri.
+- `config.yaml` (v2.2) — çalışma zamanı ayarları, eşikler, tohumlar.
+- `.gitattributes` — `*.sh text eol=lf` (Windows'tan imaja kopyalanan
+  script'in CRLF yüzünden çalışmaması klasik tuzak).
+
+Bir alan adı veya formül değişecekse önce bu dosyalarda değişir, sonra kodda.
+
+**Yapıldı (27 Kasım):** İskeletteki klasör adları kontratla eşitlendi —
+`decision-service/` → `decision_service/`, `sumo/routes/` →
+`sumo/scenarios/`, `results/` → `experiments/outputs/`, `producer/`
+kaldırıldı (artık `sumo/traci_bridge.py`), `infra/spark/` ve
+`infra/grafana/provisioning/` eklendi. `.gitignore`, `.env.example` ve
+README de yeni yapıya göre güncellendi. **Kontrat esas alınır.**
+
+### Zamanı gelince ele alınacak teknik maddeler
+
+Kontrat v2.2'de henüz karşılığı olmayan beş nokta. Şimdi durduruyor değil,
+ilgili aşamada hatırlanacak:
+
+1. **`lane_drop` senaryosu yalnız `.rou.xml` ile yapılamaz.** Şerit kapasite
+   kaybı talep değil ağ değişikliği; additional dosyasında `allow="none"` ya
+   da TraCI ile kapatma gerekiyor. `config.yaml`'daki senaryo tanımına ayrı
+   bir additional dosya alanı eklenmeli. (Aşama 2)
+2. **Plan başına farklı çevrim süresi (`fixed` 60, `plan_1/2` 75) offset'leri
+   bozabilir.** Bağlantılı üç kavşakta çevrimi sabit tutup yalnızca yeşil
+   dağılımını değiştirmek daha güvenli; `setProgram` geçiş kontrolünü de
+   basitleştirir. (Aşama 2)
+3. **`avg_queue_length = SUM(halting_count) / 10` örnek kaybına kırılgan.**
+   Pencere eksik dolarsa kuyruk olduğundan küçük görünür ve eşik tam
+   tetiklemesi gereken anda tetiklenmez. `AVG(halting_count) × şerit_sayısı`
+   daha dayanıklı. (Aşama 3)
+4. **`startingOffsets=earliest` 18 koşu boyunca birikiyor.** Her koşu önceki
+   tüm koşuların mesajlarını tarıyor. `batch_id = -1` handshake'i zaten
+   yazıldığı için `latest` güvenli hale geliyor; alternatif olarak kısa
+   retention veya koşu başına ayrı topic. (Aşama 5 öncesi)
+5. **`--time-to-teleport -1` kilitlenme riski.** Işınlanma kapalıyken ağ tam
+   tıkanırsa bir daha açılmaz ve o koşu çöpe gider. Kalibrasyonda en yoğun
+   senaryo bir kez `sumo-gui` ile gözle izlenmeli. (Aşama 4)

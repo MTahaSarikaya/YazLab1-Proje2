@@ -1,0 +1,54 @@
+# --- secrets ---
+.env
+.env.local
+*.key
+*.pem
+
+# --- python ---
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# --- osm source dumps (large, re-downloadable) ---
+sumo/network/*.osm
+sumo/network/*.osm.xml
+sumo/network/*.osm.pbf
+
+# --- per-run experiment dumps ---
+# Each run writes tripinfo/summary XML into its own run_id directory.
+# These are regenerable and large; run_manifest.json and the curated
+# analysis output stay tracked.
+experiments/outputs/*/
+!experiments/outputs/analysis/
+
+# --- stray simulation outputs ---
+tripinfo*.xml
+summary*.xml
+queue*.xml
+fcd*.xml
+*.log
+
+# --- spark / kafka local state ---
+spark-warehouse/
+metastore_db/
+derby.log
+checkpoints/
+*.jar
+
+# --- docker volumes ---
+infra/volumes/
+infra/clickhouse/data/
+infra/grafana/data/
+
+# --- editors / os ---
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+desktop.ini

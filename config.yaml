@@ -1,0 +1,101 @@
+project:
+  name: adaptive-traffic-control
+  demand_end_s: 720
+  simulation_duration_s: 900
+  flush_extra_s: 20                        # SUMO --end = 920; değerlendirme ufku <= 900 sn
+  speed_factor: 4.0
+
+kafka:
+  bootstrap_servers: "kafka:9092"          # Env KAFKA_BOOTSTRAP_SERVERS ile ezilebilir (yerel: localhost:29092)
+  producer_linger_ms: 5
+  topics:
+    raw: "traffic.raw"
+    metrics: "traffic.metrics"
+    commands: "signal.commands"
+
+clickhouse:
+  host: "clickhouse"                       # Env CLICKHOUSE_HOST ile ezilebilir (yerel: localhost)
+  port: 8123                               # Env CLICKHOUSE_PORT ile ezilebilir
+  database: "traffic_db"
+
+spark:
+  window_duration_s: 10
+  watermark_delay_s: 5
+  trigger_interval_s: 1                    # 1 gerçek sn = 4 sim sn (düşük tepki gecikmesi için)
+
+# Aşama 1 sonunda gerçek SUMO kavşak, şerit ve çevrim süreleri buraya işlenecek
+network:
+  net_file: "sumo/network/map.net.xml"
+  tls_file: "sumo/network/tls.add.xml"
+  scenarios:
+    normal: "sumo/scenarios/normal.rou.xml"
+    surge: "sumo/scenarios/surge.rou.xml"
+    lane_drop: "sumo/scenarios/lane_drop.rou.xml"
+  plan_cycles_s:
+    fixed: 60
+    plan_1: 75
+    plan_2: 75
+  junctions:
+    - id: "J1"
+      tls_id: "TLS_J1"
+      lanes:
+        main: ["E1_in_0", "E1_in_1"]
+        side: ["E2_in_0"]
+      plans:
+        default: "fixed"
+        main_priority: "plan_1"
+        side_priority: "plan_2"
+      # thresholds_override: {}            # İsteğe bağlı kavşak bazlı eşik ezmesi
+    - id: "J2"
+      tls_id: "TLS_J2"
+      lanes:
+        main: ["E3_in_0", "E3_in_1"]
+        side: ["E4_in_0"]
+      plans:
+        default: "fixed"
+        main_priority: "plan_1"
+        side_priority: "plan_2"
+    - id: "J3"
+      tls_id: "TLS_J3"
+      lanes:
+        main: ["E5_in_0", "E5_in_1"]
+        side: ["E6_in_0"]
+      plans:
+        default: "fixed"
+        main_priority: "plan_1"
+        side_priority: "plan_2"
+
+# Aşama 4'te yalnızca [1, 2] kalibrasyon seed'leriyle ince ayar yapılacak
+decision:
+  enter_rule: "any"                        # 3 metrikten herhangi biri giriş eşiğini aşarsa yüksel
+  exit_rule: "all"                         # 3 metriğin tamamı çıkış eşiğinin altına inerse düş (hysteresis)
+  medium_action: "monitor_only"            # Plan değiştirmez; yalnızca dashboard'da uyarı gösterir
+  consecutive_windows_to_escalate: 3
+  consecutive_windows_to_relax: 3
+  min_plan_hold_sim_s: 90                  # En az 1-2 sinyal çevrimi
+  approach_switch_margin: 1.25             # plan_1 <-> plan_2 doğrudan geçişi için %25 şerit başı kuyruk farkı
+  approach_switch_min_queue_per_lane: 2.0  # Sıfıra yakın kuyrukta 1.25x marjının anlamsız tetiklenmesini önler
+  thresholds:
+    high_enter:
+      avg_queue_length: 12.0
+      avg_waiting_time_s: 25.0
+      avg_lane_occupancy_pct: 55.0
+    high_exit:
+      avg_queue_length: 8.0
+      avg_waiting_time_s: 15.0
+      avg_lane_occupancy_pct: 40.0
+    medium_enter:
+      avg_queue_length: 6.0
+      avg_waiting_time_s: 12.0
+      avg_lane_occupancy_pct: 30.0
+    medium_exit:
+      avg_queue_length: 3.0
+      avg_waiting_time_s: 6.0
+      avg_lane_occupancy_pct: 18.0
+
+experiments:
+  calibration_seeds: [1, 2]
+  evaluation_seeds: [101, 102, 103]
+  scenarios: ["normal", "surge", "lane_drop"]
+  modes: ["fixed", "adaptive"]
+  manifest_path: "experiments/outputs/run_manifest.json"

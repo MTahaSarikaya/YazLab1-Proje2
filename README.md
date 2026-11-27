@@ -1,0 +1,128 @@
+# YazLab I — Proje 2: Gerçek Zamanlı Adaptif Trafik Sinyal Kontrol Sistemi
+
+SUMO, Kafka ve Spark Structured Streaming ile gerçek zamanlı veri akışı üzerinden
+çalışan eşik tabanlı adaptif trafik sinyal kontrol sistemi.
+
+> **Durum:** Kurulum aşaması. Henüz çalışan bir servis yok; bu depo şu an yalnızca
+> dizin iskeleti ve planı içeriyor. Aşağıdaki "Çalıştırma" bölümü servisler
+> yazıldıkça doldurulacaktır.
+
+Kocaeli Üniversitesi, Teknoloji Fakültesi, Bilişim Sistemleri Mühendisliği
+Yazılım Geliştirme Laboratuvarı I — 2026/27 Güz, 2. Proje
+
+## Ekip
+
+| Ad Soyad | Öğrenci No | Sorumluluk |
+| --- | --- | --- |
+| Muhammed Taha Sarıkaya | 241307012 | _belirlenecek_ |
+| Mustafa Altay | 241307117 | _belirlenecek_ |
+
+## Problem
+
+Sabit zamanlı sinyal planları, trafik talebindeki kısa süreli ve bölgesel
+değişimlere uyum sağlayamaz. Bu projede birbirine bağlı üç sinyalize kavşaktan
+üretilen akış verisi yakın gerçek zamanlı olarak analiz edilir; kavşak
+yoğunluğu tanımlı eşikleri aştığında önceden hazırlanmış sinyal planlarından
+uygun olanı otomatik devreye alınır.
+
+Makine öğrenmesi veya pekiştirmeli öğrenme **kullanılmaz**. Karar mekanizması
+ölçülebilir trafik göstergeleri üzerinde çalışan eşik kurallarıdır.
+
+## Mimari
+
+```
+SUMO (TraCI)  ──►  Python producer  ──►  Kafka  ──►  Spark Structured Streaming
+                                                              │
+                                                              ├──►  ClickHouse  ──►  Grafana
+                                                              │
+                                                              ▼
+                                                       Karar servisi
+                                                              │
+                                                              ▼
+                                            SUMO sinyal planı değişikliği (TraCI)
+```
+
+Tasarım kuralı: **analiz ve kontrol katmanları ayrıdır.** Spark yalnızca
+gösterge üretir, sinyal planını değiştirmez. Plan değişikliği kararını ve
+uygulamasını ayrı bir karar servisi yapar.
+
+## Teknoloji yığını
+
+| Araç | Kullanım amacı |
+| --- | --- |
+| SUMO | Mikroskobik trafik simülasyonu |
+| OpenStreetMap | Gerçek yol geometrisi |
+| Python + TraCI | Veri okuma ve sinyal kontrolü |
+| Apache Kafka | Gerçek zamanlı veri akışı |
+| Spark Structured Streaming | Pencere tabanlı akış analizi |
+| ClickHouse | Analitik / zaman serisi saklama |
+| Grafana | Gerçek zamanlı dashboard |
+| Docker Compose | Servis orkestrasyonu |
+
+## Dizin yapısı
+
+```
+CONTRACT.md           Servisler arası arayüz sözleşmesi (tek doğruluk kaynağı)
+config.yaml           Çalışma zamanı ayarları, eşikler, tohumlar
+docker-compose.yml    Tüm yığını ayağa kaldıran tanım
+sumo/
+  network/            .net.xml ve tls.add.xml (sinyal planları)
+  scenarios/          Senaryo bazlı .rou.xml dosyaları
+  traci_bridge.py     TraCI ile veri üretimi ve sinyal planı uygulama
+spark/
+  streaming_job.py    Pencere tabanlı gösterge hesabı
+decision_service/     Eşik kuralları, hysteresis, plan seçimi
+infra/
+  clickhouse/         init.sql — tablo şemaları
+  grafana/            Dashboard provisioning
+  spark/              Spark çalıştırma script'i
+experiments/
+  run_experiments.py  18 koşuyu otomatik çalıştırır
+  analyze_results.py  Sonuç tabloları ve grafikler
+  outputs/            Koşu çıktıları ve run_manifest.json
+docs/                 Rapor, mimari çizimleri, karar notları
+```
+
+Dosya adları ve servisler arası arayüzler `CONTRACT.md` dosyasında
+dondurulmuştur. Bir alan adı veya formül değişecekse önce orada değişir.
+
+## Senaryolar
+
+Üç senaryo aynı ağ üzerinde hem sabit zamanlı hem adaptif kontrol ile
+çalıştırılır. Karşılaştırmanın adil olması için rota dosyaları, simülasyon
+süresi ve başlangıç koşulları iki yaklaşımda aynı tutulur.
+
+| # | Senaryo | Açıklama |
+| --- | --- | --- |
+| 1 | Normal trafik | Referans talep seviyesi |
+| 2 | Ani talep artışı | _yön belirlenecek_ |
+| 3 | Kapasite kaybı | _belirlenecek_ |
+
+Her senaryo en az üç farklı rastgele tohumla çalıştırılır, sonuçlar ortalama
+üzerinden raporlanır.
+
+## Değerlendirme metrikleri
+
+- **Trafik:** bekleme süresi, kuyruk uzunluğu, seyahat süresi, throughput,
+  ortalama hız, duruş sayısı
+- **Sistem:** uçtan uca gecikme (SUMO → karar uygulaması), işlenen kayıt/saniye,
+  veri akışının sürekliliği
+- **Karşılaştırma:** sabit zamanlı ve adaptif kontrol arasındaki yüzde değişim
+
+## Çalıştırma
+
+> Henüz uygulanmadı. Hedef, sistemin tek bir komutla ayağa kalkması:
+>
+> ```bash
+> docker compose up
+> ```
+>
+> Yapılandırma parametreleri koda gömülmez; `config.yaml` dosyasından
+> okunur. Servislerin adresleri yerel çalıştırma için `.env` ile
+> ezilebilir — değişken adları `.env.example` dosyasında.
+
+## Teslim tarihleri
+
+- Grup oluşturma son tarih: 13 Kasım 2026, 23.59
+- Proje son teslim: 25 Aralık 2026, 17.00
+- Sunumlar: 28 Aralık 2026 – 8 Ocak 2027
