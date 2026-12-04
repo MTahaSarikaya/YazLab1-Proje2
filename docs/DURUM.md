@@ -12,10 +12,10 @@ için tutulur. Değişiklik yapan günceller ve koduyla aynı commit'te gönderi
 
 ## 1. Tek cümleyle durum
 
-Altyapı ayakta ve **Aşama 1'in üç kanıt testi de geçti**. `docker compose
-up -d` ile Kafka, ClickHouse, Grafana, Spark ve karar servisi kalkıyor;
-Kafka → Spark → ClickHouse → Grafana yolu uçtan uca doğrulandı. SUMO ağı ve
-gerçek Spark işi (Mustafa'nın tarafı) henüz yok.
+Altyapı ayakta ve **eşik tabanlı karar servisi çalışıyor**. Aşama 1'in üç
+kanıt testi geçti; Aşama 2'de Taha'nın parçası bitti — karar motoru, birim
+testleri ve sahte pencere üreteci hazır, canlı yığında uçtan uca denendi.
+SUMO ağı, senaryolar ve gerçek Spark işi (Mustafa'nın tarafı) henüz yok.
 
 ## 2. En son ne yapıldı
 
@@ -51,6 +51,19 @@ gerçek Spark işi (Mustafa'nın tarafı) henüz yok.
      kaynağı sağlık kontrolü `OK` döndü.
   Test verileri (smoke topic'leri, `run_id = smoke_test` satırları,
   checkpoint) sonrasında temizlendi.
+- **4 Aralık — Aşama 2, Taha'nın parçası bitti.** `decision_service/rules.py`
+  (saf karar mantığı, G/Ç yok), `test_rules.py` (16 birim testi),
+  `main.py` (Kafka + ClickHouse bağlantıları) ve `fake_producer.py`
+  (dört senaryoluk sahte pencere üreteci) yazıldı.
+  Canlı yığında doğrulandı: `surge` senaryosunda üç kavşak da 110. sn'de
+  `plan_1`'e geçti ve 230. sn'de sabit plana döndü; `switch` senaryosunda
+  180. sn'de `plan_1 → plan_2` doğrudan geçişi oluştu; `flap` senaryosunda
+  gösterge giriş ve çıkış eşiği arasında gidip gelmesine rağmen yalnızca
+  iki karar üretildi, salınım olmadı; `normal` senaryosunda hiç karar
+  çıkmadı. `--mode fixed` ile aynı yoğunluk basıldığında ne komut ne
+  tablo kaydı üretildi. Üretilen komutlar `signal.commands` topic'inde ve
+  `signal_decisions` tablosunda, MATERIALIZED `event_time` dolu.
+  Test verileri sonrasında temizlendi.
 
 ## 3. Proje ne yapacak (özet)
 
@@ -76,7 +89,7 @@ puanlanan bir gereksinim, tercih meselesi değil.
 
 ## 4. Repo ve dosya düzeni
 
-Dal: `main` · Remote: `origin` tanımlı, **henüz push edilmedi**.
+Dal: `main` · Remote: `origin`, GitHub ile senkron.
 
 ### 4.1. Şu an var olan dosyalar
 
@@ -98,7 +111,10 @@ YazLab1-Proje2/
 ├── spark/
 │   └── spark_skeleton.py      Asama 1 kanit testi iskeleti
 ├── decision_service/
-│   └── main.py                Asama 1 yer tutucusu
+│   ├── rules.py               esik kurallari, hysteresis, plan secimi
+│   ├── main.py                Kafka + ClickHouse baglantilari
+│   ├── fake_producer.py       sahte pencere ureteci (4 senaryo)
+│   └── test_rules.py          16 birim testi
 ├── infra/
 │   ├── clickhouse/init.sql    4 tablo, tek sema kaynagi
 │   ├── decision_service/Dockerfile
@@ -138,8 +154,9 @@ Kesin liste `CONTRACT.md` dosyasında. Özet:
 | `infra/clickhouse/init.sql` | Taha | 4 tablo, tek şema kaynağı |
 | `infra/spark/run_spark.sh` | Taha | Spark çalıştırma script'i (LF) |
 | `spark/spark_skeleton.py` | Taha | 1. aşama kanıt testi iskeleti |
-| `decision_service/main.py` | Taha | eşik kuralları, hysteresis, plan seçimi |
-| `decision_service/fake_producer.py` | Taha | bağımsız test üreteci |
+| `decision_service/rules.py` | Taha | eşik kuralları, hysteresis, plan seçimi ✔ |
+| `decision_service/main.py` | Taha | Kafka + ClickHouse bağlantıları ✔ |
+| `decision_service/fake_producer.py` | Taha | bağımsız test üreteci ✔ |
 | `infra/grafana/provisioning/` | Taha | datasource + dashboard JSON |
 | `experiments/run_experiments.py` | Taha | 18 koşu otomasyonu |
 | `experiments/analyze_results.py` | Taha | tablolar ve grafikler |
@@ -157,6 +174,10 @@ Kesin liste `CONTRACT.md` dosyasında. Özet:
   olmayacak; o iş `decision_service/` içinde. Bu puanlanan bir gereksinim.
 - **SUMO çıktıları commit edilmez** (`tripinfo*.xml`, `summary*.xml` vb.).
   Yeniden üretilebilir ve büyükler; `.gitignore`'da zaten dışlandılar.
+- **Kapsam proje dokümanıyla belirlenir.** Doküman ne yazıyorsa o yapılır,
+  kapsam başka kaynaklara dayanarak genişletilmez. Kontrol yaklaşımı sabit
+  zamanlı ve eşik tabanlı adaptif olmak üzere ikiyle sınırlıdır; makine
+  öğrenmesi ve pekiştirmeli öğrenme kullanılmaz.
 - **Türkçe:** kod yorumları, commit mesajları, README, rapor.
   **İngilizce:** yalnızca kodun kendisi — değişken/fonksiyon/dosya adları,
   Kafka topic ve JSON alan adları, ClickHouse tablo ve sütun adları
@@ -187,10 +208,10 @@ Grafana'yla veya raporla başlamayın. Uzun olan kalem altyapı.
   için zaman ayırın.
 - **Kaynak tüketimi.** Spark + Kafka + ClickHouse + SUMO aynı anda çalışacak.
   Ekibin makinelerinde test edilmedi.
-- **Hocaya sorulacak:** puanlama kırılımı dokümanda verilmemiş. 1. projede
-  100 puanın sekiz kaleme dağılımı yazılıydı, bu dokümanda yok. Hangi bölümün
-  (dashboard, deney tasarımı, tek komutla ayağa kalkma) ne kadar ağırlık
-  taşıdığı bilinmeden zaman bütçesi körlemesine kuruluyor.
+- **Hocaya sorulacak: puanlama kırılımı** dokümanda verilmemiş.
+  1. projede 100 puanın sekiz kaleme dağılımı yazılıydı, bu dokümanda yok.
+  Hangi bölümün (dashboard, deney tasarımı, tek komutla ayağa kalkma) ne
+  kadar ağırlık taşıdığı bilinmeden zaman bütçesi körlemesine kuruluyor.
 - **Doğrulandı — `eclipse-sumo` tek başına yetmiyor.** `pip install
   eclipse-sumo==1.20.0` kurulumundan sonra `sumo --version` 1.20.0 veriyor
   ama `import traci` ve `import sumolib` **ModuleNotFoundError** atıyor.
@@ -199,12 +220,10 @@ Grafana'yla veya raporla başlamayın. Uzun olan kalem altyapı.
   kurulumda da gerekiyor. CONTRACT §1'deki bağımlılık listesi bu yönüyle
   eksik.
 
-- **Bekleyen iş — ilk push çakışacak.** Repo GitHub'da "Add a README"
-  seçeneğiyle açıldığı için uzakta otomatik bir commit var
-  (`f33ad07`, içinde yalnızca `README.md`); yereldeki geçmiş ise ayrı
-  başladı. Ortak ata olmadığından `git push` reddedilir. Karar:
-  `git pull --allow-unrelated-histories origin main` ile birleştirip çakışan
-  README'yi elle düzeltmek. Henüz yapılmadı.
+- **README güncelliğini yitirdi.** Dosyanın başındaki "Durum: Kurulum
+  aşaması, henüz çalışan bir servis yok" notu ve "Çalıştırma" bölümündeki
+  "henüz uygulanmadı" ifadesi artık doğru değil; altyapı ayakta ve
+  `docker compose up` çalışıyor. Bir sonraki commit'te düzeltilecek.
 
 ## 7. İş ayrımı
 

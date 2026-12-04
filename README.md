@@ -3,9 +3,10 @@
 SUMO, Kafka ve Spark Structured Streaming ile gerçek zamanlı veri akışı üzerinden
 çalışan eşik tabanlı adaptif trafik sinyal kontrol sistemi.
 
-> **Durum:** Kurulum aşaması. Henüz çalışan bir servis yok; bu depo şu an yalnızca
-> dizin iskeleti ve planı içeriyor. Aşağıdaki "Çalıştırma" bölümü servisler
-> yazıldıkça doldurulacaktır.
+> **Durum:** Geliştirme sürüyor. Altyapı (Kafka, ClickHouse, Grafana, Spark)
+> ve eşik tabanlı karar servisi çalışır durumda. SUMO yol ağı, senaryolar ve
+> Spark akış işi henüz yazılmadı; bu yüzden sistem şu an uçtan uca değil,
+> parça parça çalıştırılabiliyor.
 
 Kocaeli Üniversitesi, Teknoloji Fakültesi, Bilişim Sistemleri Mühendisliği
 Yazılım Geliştirme Laboratuvarı I — 2026/27 Güz, 2. Proje
@@ -14,8 +15,8 @@ Yazılım Geliştirme Laboratuvarı I — 2026/27 Güz, 2. Proje
 
 | Ad Soyad | Öğrenci No | Sorumluluk |
 | --- | --- | --- |
-| Muhammed Taha Sarıkaya | 241307012 | _belirlenecek_ |
-| Mustafa Altay | 241307117 | _belirlenecek_ |
+| Muhammed Taha Sarıkaya | 241307012 | Altyapı, veritabanı, karar servisi, dashboard, deneyler |
+| Mustafa Altay | 241307117 | SUMO ağı ve senaryolar, TraCI köprüsü, Spark akış analizi |
 
 ## Problem
 
@@ -111,15 +112,53 @@ Her senaryo en az üç farklı rastgele tohumla çalıştırılır, sonuçlar or
 
 ## Çalıştırma
 
-> Henüz uygulanmadı. Hedef, sistemin tek bir komutla ayağa kalkması:
->
-> ```bash
-> docker compose up
-> ```
->
-> Yapılandırma parametreleri koda gömülmez; `config.yaml` dosyasından
-> okunur. Servislerin adresleri yerel çalıştırma için `.env` ile
-> ezilebilir — değişken adları `.env.example` dosyasında.
+Tüm yığın tek komutla kalkar:
+
+```bash
+docker compose up -d --build
+```
+
+Ayağa kalkan servisler: Kafka (`localhost:29092`), ClickHouse
+(`localhost:8123`), Grafana (`localhost:3000`), Spark ve karar servisi.
+ClickHouse şeması ilk açılışta `infra/clickhouse/init.sql` dosyasından
+kurulur, Grafana veri kaynağı provisioning ile hazır gelir.
+
+SUMO servisi `sim` profilinde olduğu için `up` ile başlamaz; koşu başına
+çağrılır:
+
+```bash
+docker compose run --rm sumo python /app/sumo/traci_bridge.py --help
+```
+
+Yapılandırma parametreleri koda gömülmez; `config.yaml` dosyasından okunur.
+Servislerin adresleri yerel çalıştırma için ortam değişkenleriyle ezilebilir
+— adları `.env.example` dosyasında.
+
+### Karar servisini tek başına denemek
+
+SUMO ağı ve Spark işi henüz yazılmadığı için karar servisi sahte pencere
+verisiyle test edilebiliyor. Üreteç `traffic.metrics` topic'ine
+`CONTRACT.md` §5 şemasında mesaj basar:
+
+```bash
+python decision_service/fake_producer.py --scenario surge --junctions J1,J2,J3
+```
+
+Senaryolar: `normal` (hiç plan değişikliği beklenmez), `surge` (yükselme ve
+geri dönüş), `switch` (ana yoldan yan yola doğrudan geçiş), `flap` (eşik
+etrafında salınım — hysteresis sayesinde plan değişmemeli). `--mode fixed`
+ile sabit zamanlı koşu taklit edilir; o modda komut üretilmemelidir.
+
+Kararlar `docker compose logs -f decision_service` çıktısında ve
+`traffic_db.signal_decisions` tablosunda görünür.
+
+### Testler
+
+Karar kurallarının birim testleri SUMO, Kafka ve ClickHouse olmadan çalışır:
+
+```bash
+python -m unittest decision_service.test_rules -v
+```
 
 ## Teslim tarihleri
 

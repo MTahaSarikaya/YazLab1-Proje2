@@ -17,5 +17,11 @@ RUN pip install --no-cache-dir \
 
 WORKDIR /app
 
+# main.py "from decision_service.rules import ..." yazıyor; script olarak
+# çalıştırıldığında sys.path dosyanın kendi klasörüyle başladığı için
+# /app'i de yola ekliyoruz. Böylece hem container'da hem testlerde tek bir
+# import biçimi geçerli oluyor.
+ENV PYTHONPATH=/app
+
 # -u: çıktı tamponlanmasın, "docker compose logs" anlık görünsün.
 CMD ["python", "-u", "/app/decision_service/main.py"]
