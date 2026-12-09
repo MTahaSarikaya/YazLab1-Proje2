@@ -12,10 +12,10 @@ için tutulur. Değişiklik yapan günceller ve koduyla aynı commit'te gönderi
 
 ## 1. Tek cümleyle durum
 
-Altyapı ayakta ve **eşik tabanlı karar servisi çalışıyor**. Aşama 1'in üç
-kanıt testi geçti; Aşama 2'de Taha'nın parçası bitti — karar motoru, birim
-testleri ve sahte pencere üreteci hazır, canlı yığında uçtan uca denendi.
-SUMO ağı, senaryolar ve gerçek Spark işi (Mustafa'nın tarafı) henüz yok.
+Altyapı, eşik tabanlı karar servisi ve Grafana dashboard'u çalışıyor —
+**Taha'nın tarafı 1, 2 ve 3. aşamada bitti**. SUMO ağı, senaryolar, TraCI
+köprüsü ve Spark akış işi (Mustafa'nın tarafı) henüz yok; sistem bu yüzden
+hâlâ uçtan uca değil, parça parça çalıştırılabiliyor.
 
 ## 2. En son ne yapıldı
 
@@ -64,6 +64,17 @@ SUMO ağı, senaryolar ve gerçek Spark işi (Mustafa'nın tarafı) henüz yok.
   tablo kaydı üretildi. Üretilen komutlar `signal.commands` topic'inde ve
   `signal_decisions` tablosunda, MATERIALIZED `event_time` dolu.
   Test verileri sonrasında temizlendi.
+
+- **9 Aralık — Aşama 3, Taha'nın parçası bitti.** Grafana dashboard'u
+  (`infra/grafana/provisioning/dashboards/`) 12 panelle hazır: dört özet
+  göstergesi, kavşakların anlık durumu, kuyruk ve bekleme zaman serileri,
+  aktif sinyal planı zaman çizelgesi, kontrol değişiklikleri tablosu,
+  pencere işleme gecikmesi, uçtan uca gecikme ve işlenen kayıt/sn.
+  Dashboard provisioning ile gömülü, içe aktarma gerekmiyor.
+  `infra/grafana/seed_demo_data.py` tutarlı bir örnek koşu üretiyor
+  (plan değişiklikleri gerçek karar motorundan alınıyor, uydurulmuyor).
+  Her panel Grafana sorgu API'sinden tek tek doğrulandı ve dashboard
+  tarayıcıda gözle kontrol edildi; 12 panelin hepsi veri çiziyor.
 
 ## 3. Proje ne yapacak (özet)
 
@@ -118,7 +129,11 @@ YazLab1-Proje2/
 ├── infra/
 │   ├── clickhouse/init.sql    4 tablo, tek sema kaynagi
 │   ├── decision_service/Dockerfile
-│   ├── grafana/provisioning/datasources/clickhouse.yml
+│   ├── grafana/
+│   │   ├── provisioning/datasources/clickhouse.yml
+│   │   ├── provisioning/dashboards/dashboards.yml
+│   │   ├── provisioning/dashboards/adaptif-trafik.json
+│   │   └── seed_demo_data.py  ornek kosu ureteci (gelistirme icin)
 │   ├── spark/Dockerfile
 │   ├── spark/run_spark.sh     spark-submit sarmalayicisi (LF)
 │   └── sumo/Dockerfile
@@ -157,7 +172,7 @@ Kesin liste `CONTRACT.md` dosyasında. Özet:
 | `decision_service/rules.py` | Taha | eşik kuralları, hysteresis, plan seçimi ✔ |
 | `decision_service/main.py` | Taha | Kafka + ClickHouse bağlantıları ✔ |
 | `decision_service/fake_producer.py` | Taha | bağımsız test üreteci ✔ |
-| `infra/grafana/provisioning/` | Taha | datasource + dashboard JSON |
+| `infra/grafana/provisioning/` | Taha | datasource + dashboard JSON ✔ |
 | `experiments/run_experiments.py` | Taha | 18 koşu otomasyonu |
 | `experiments/analyze_results.py` | Taha | tablolar ve grafikler |
 | `docs/` | İkisi | rapor ve mimari çizimleri |
@@ -318,6 +333,14 @@ ilgili aşamada hatırlanacak:
    tüm koşuların mesajlarını tarıyor. `batch_id = -1` handshake'i zaten
    yazıldığı için `latest` güvenli hale geliyor; alternatif olarak kısa
    retention veya koşu başına ayrı topic. (Aşama 5 öncesi)
-5. **`--time-to-teleport -1` kilitlenme riski.** Işınlanma kapalıyken ağ tam
+5. **Demo verisi ClickHouse'ta duruyor.** `seed_demo_data.py` ile üretilen
+   `demo_` önekli iki koşu dashboard'u doğrulamak için bırakıldı. Koşu
+   bazlı tutulduğu için gerçek sonuçlara karışmıyor ve `analyze_results.py`
+   zaten yalnızca `run_manifest.json`'daki koşuları işliyor. Yine de
+   **4. aşama commit'iyle birlikte silinecek**: 18 gerçek koşu alınmadan
+   önce koşu seçicisi temiz olmalı ve rapora yanlışlıkla demo verisinden
+   alınmış bir grafik girmemeli.
+   Komut: `python infra/grafana/seed_demo_data.py --temizle` (Aşama 4)
+6. **`--time-to-teleport -1` kilitlenme riski.** Işınlanma kapalıyken ağ tam
    tıkanırsa bir daha açılmaz ve o koşu çöpe gider. Kalibrasyonda en yoğun
    senaryo bir kez `sumo-gui` ile gözle izlenmeli. (Aşama 4)

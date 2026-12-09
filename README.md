@@ -152,6 +152,31 @@ ile sabit zamanlı koşu taklit edilir; o modda komut üretilmemelidir.
 Kararlar `docker compose logs -f decision_service` çıktısında ve
 `traffic_db.signal_decisions` tablosunda görünür.
 
+### Dashboard
+
+Grafana `http://localhost:3000` adresinde açılır; dashboard provisioning ile
+gömülü geldiği için içe aktarma gerekmez. Üstteki **Koşu** seçicisi
+varsayılan olarak en güncel `run_id` değerini seçer.
+
+Paneller: kavşakların anlık durumu, kuyruk uzunluğu ve ortalama bekleme
+süresi zaman serileri, aktif sinyal planının zaman çizelgesi, kontrol
+değişiklikleri tablosu, pencere işleme gecikmesi, uçtan uca gecikme ve
+işlenen kayıt/saniye.
+
+SUMO ağı ve Spark işi hazır olmadan panelleri denemek için tutarlı bir
+örnek koşu üretilebilir. Üretilen plan değişiklikleri uydurma değildir;
+göstergeler gerçek karar motoruna verilip kararlar ondan alınır:
+
+```bash
+python infra/grafana/seed_demo_data.py
+```
+
+Üretilen koşular `demo_` ile başlar ve tek komutla silinir:
+
+```bash
+python infra/grafana/seed_demo_data.py --temizle
+```
+
 ### Testler
 
 Karar kurallarının birim testleri SUMO, Kafka ve ClickHouse olmadan çalışır:

@@ -1,0 +1,20 @@
+# Dashboard provisioning — JSON dosyaları açılışta otomatik yüklenir.
+#
+# Elle içe aktarma yok: teslim şartı sistemin başka bir bilgisayarda
+# sıfırdan çalışabilmesi. Dashboard imaja gömülü geldiği için
+# "docker compose up" sonrası Grafana'da hazır duruyor.
+
+apiVersion: 1
+
+providers:
+  - name: adaptive-traffic
+    orgId: 1
+    type: file
+    # Kullanıcı arayüzünden silinmesini ve üzerine yazılmasını engelliyoruz;
+    # dashboard'un tek kaynağı repodaki JSON dosyası olsun.
+    disableDeletion: true
+    allowUiUpdates: false
+    updateIntervalSeconds: 30
+    options:
+      path: /etc/grafana/provisioning/dashboards
+      foldersFromFilesStructure: false

@@ -1,0 +1,842 @@
+{
+  "uid": "adaptif-trafik",
+  "title": "Adaptif Trafik Sinyal Kontrolü",
+  "description": "Kavşakların anlık durumu, seçili sinyal planı, kuyruk ve bekleme göstergeleri, kontrol değişikliklerinin zaman çizelgesi ve veri akışı gecikmeleri. Veriler ClickHouse'tan okunur; şema infra/clickhouse/init.sql dosyasında tanımlıdır.",
+  "tags": [
+    "trafik",
+    "adaptif-kontrol"
+  ],
+  "timezone": "browser",
+  "editable": true,
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "10s",
+  "time": {
+    "from": "now-15m",
+    "to": "now"
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "run_id",
+        "label": "Koşu",
+        "description": "Gösterilecek koşu. Varsayılan olarak en güncel koşu seçilir; her koşunun run_id değeri sonunda zaman damgası taşıdığı için ters sıralama en yeniyi başa getirir.",
+        "type": "query",
+        "datasource": {
+          "type": "grafana-clickhouse-datasource",
+          "uid": "clickhouse"
+        },
+        "definition": "SELECT DISTINCT run_id FROM traffic_db.junction_metrics ORDER BY run_id DESC",
+        "query": "SELECT DISTINCT run_id FROM traffic_db.junction_metrics ORDER BY run_id DESC",
+        "refresh": 1,
+        "sort": 0,
+        "multi": false,
+        "includeAll": false,
+        "hide": 0,
+        "options": [],
+        "current": {},
+        "regex": "",
+        "skipUrlSync": false
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Plan değişikliği",
+      "description": "Bu koşuda üretilen toplam plan değişikliği sayısı. Sabit zamanlı koşularda sıfır olması beklenir; karar servisi fixed modda komut üretmez.",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "queryType": "sql",
+          "format": 1,
+          "rawSql": "SELECT count() AS \"Plan değişikliği\"\nFROM traffic_db.signal_decisions\nWHERE run_id = '$run_id'"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Ort. uçtan uca gecikme",
+      "description": "Kararı tetikleyen en son ham ölçümden, planın SUMO'da uygulandığı ana kadar geçen sürenin ortalaması. Kafka, Spark pencere ve watermark beklemesi ile TraCI poll aralığı bu süreye dahildir. Yalnızca adaptif koşularda veri bulunur.",
+      "gridPos": {
+        "x": 6,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "queryType": "sql",
+          "format": 1,
+          "rawSql": "SELECT round(avg(e2e_latency_ms)) AS \"Ortalama gecikme\"\nFROM traffic_db.system_latency\nWHERE run_id = '$run_id'"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 8000
+              },
+              {
+                "color": "red",
+                "value": 15000
+              }
+            ]
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Ort. işlenen kayıt/sn",
+      "description": "Spark'ın saniyede işlediği kayıt sayısı. batch_id = 0 hariç tutulur: akış earliest offset'ten okunduğu için ilk batch önceki koşuların satırlarını da tarar ve hızı olduğundan yüksek gösterir.",
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "queryType": "sql",
+          "format": 1,
+          "rawSql": "SELECT round(avg(processed_rows_per_sec), 1) AS \"Kayıt/sn\"\nFROM traffic_db.spark_system_metrics\nWHERE run_id = '$run_id' AND batch_id >= 1 AND input_rows > 0"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Pencere tamlığı",
+      "description": "Alınan tekil pencere sayısının beklenene oranı. Beklenen = kavşak sayısı x 90 (900 sn değerlendirme ufku / 10 sn pencere). %100'ün altı, akışta kopukluk olduğu anlamına gelir. Tekilleştirme yapılır çünkü foreachBatch at-least-once çalışır ve aynı pencere iki kez yazılabilir.",
+      "gridPos": {
+        "x": 18,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "queryType": "sql",
+          "format": 1,
+          "rawSql": "SELECT round(100 * uniqExact((junction_id, window_end_sim_ms)) / nullIf(uniqExact(junction_id) * 90, 0), 1) AS \"Tamlık\"\nFROM traffic_db.junction_metrics\nWHERE run_id = '$run_id' AND window_end_sim_ms <= 900000"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "min": 0,
+          "max": 100,
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 90
+              },
+              {
+                "color": "green",
+                "value": 99
+              }
+            ]
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 10,
+      "type": "table",
+      "title": "Kavşakların anlık durumu",
+      "description": "Seçili zaman aralığındaki SON pencerenin değerleri. Renk eşikleri config.yaml'daki medium_enter ve high_enter sınırlarını yansıtır (kuyruk 6 ve 12 araç).",
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 11,
+        "h": 8
+      },
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "queryType": "sql",
+          "format": 1,
+          "rawSql": "SELECT junction_id AS \"Kavşak\",\n       argMax(active_plan, window_end_sim_ms) AS \"Aktif plan\",\n       round(argMax(avg_queue_length, window_end_sim_ms), 1) AS \"Kuyruk\",\n       round(argMax(avg_waiting_time_s, window_end_sim_ms), 1) AS \"Bekleme\",\n       round(argMax(avg_lane_occupancy_pct, window_end_sim_ms), 1) AS \"Doluluk\",\n       round(argMax(main_queue_per_lane, window_end_sim_ms), 1) AS \"Ana yol/şerit\",\n       round(argMax(side_queue_per_lane, window_end_sim_ms), 1) AS \"Yan yol/şerit\"\nFROM traffic_db.junction_metrics\nWHERE run_id = '$run_id' AND $__timeFilter(event_time)\nGROUP BY junction_id\nORDER BY junction_id"
+        }
+      ],
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            }
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Kuyruk"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "orange",
+                      "value": 6
+                    },
+                    {
+                      "color": "red",
+                      "value": 12
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "unit",
+                "value": "short"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Bekleme"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "orange",
+                      "value": 12
+                    },
+                    {
+                      "color": "red",
+                      "value": 25
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "unit",
+                "value": "s"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Doluluk"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percent"
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "orange",
+                      "value": 30
+                    },
+                    {
+                      "color": "red",
+                      "value": 55
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": 11,
+      "type": "timeseries",
+      "title": "Kuyruk uzunluğu",
+      "description": "Kavşak başına ortalama kuyruk uzunluğu. Kesikli çizgiler config.yaml'daki yüksek yoğunluk giriş (12) ve çıkış (8) eşikleri; aradaki bant hysteresis bölgesidir, gösterge burada gezinirken seviye değişmez.",
+      "gridPos": {
+        "x": 11,
+        "y": 4,
+        "w": 13,
+        "h": 8
+      },
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "queryType": "sql",
+          "format": 0,
+          "rawSql": "SELECT event_time AS time,\n       junction_id,\n       avg_queue_length\nFROM traffic_db.junction_metrics\nWHERE run_id = '$run_id' AND $__timeFilter(event_time)\nORDER BY time"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "showPoints": "never"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 8
+              },
+              {
+                "color": "red",
+                "value": 12
+              }
+            ]
+          },
+          "custom.thresholdsStyle": {
+            "mode": "dashed"
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 12,
+      "type": "timeseries",
+      "title": "Ortalama bekleme süresi",
+      "description": "Araç başına ortalama bekleme süresi. Kuyruk uzunluğuyla birlikte okunmalı: kuyruk kısa görünürken bekleme uzunsa akış tıkanmış ama kuyruk henüz birikmemiş demektir.",
+      "gridPos": {
+        "x": 0,
+        "y": 12,
+        "w": 14,
+        "h": 8
+      },
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "queryType": "sql",
+          "format": 0,
+          "rawSql": "SELECT event_time AS time,\n       junction_id,\n       avg_waiting_time_s\nFROM traffic_db.junction_metrics\nWHERE run_id = '$run_id' AND $__timeFilter(event_time)\nORDER BY time"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "showPoints": "never"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 15
+              },
+              {
+                "color": "red",
+                "value": 25
+              }
+            ]
+          },
+          "custom.thresholdsStyle": {
+            "mode": "dashed"
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 13,
+      "type": "state-timeline",
+      "title": "Aktif sinyal planı",
+      "description": "Her kavşakta hangi planın ne kadar süre yürürlükte kaldığı. fixed dengeli taban plan, plan_1 ana artere, plan_2 yan yola öncelik verir. Bantların kısa kısa bölünmesi salınım belirtisidir; minimum plan tutma süresi tam bunu engellemek için var.",
+      "gridPos": {
+        "x": 14,
+        "y": 12,
+        "w": 10,
+        "h": 8
+      },
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "queryType": "sql",
+          "format": 1,
+          "rawSql": "SELECT event_time AS time,\n       junction_id,\n       active_plan\nFROM traffic_db.junction_metrics\nWHERE run_id = '$run_id' AND $__timeFilter(event_time)\nORDER BY time"
+        }
+      ],
+      "options": {
+        "mergeValues": true,
+        "showValue": "auto",
+        "alignValue": "left",
+        "rowHeight": 0.9,
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 0,
+            "fillOpacity": 80
+          }
+        },
+        "overrides": []
+      },
+      "transformations": [
+        {
+          "id": "partitionByValues",
+          "options": {
+            "fields": [
+              "junction_id"
+            ],
+            "keepFields": false,
+            "naming": {
+              "asLabels": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 14,
+      "type": "table",
+      "title": "Kontrol değişiklikleri",
+      "description": "Karar servisinin ürettiği plan değişiklikleri ve gerekçeleri. Gerekçe alanı kararın hangi kuralla verildiğini söyler: ardışık pencere şartı, karşı kolun marjı aşması veya yoğunluğun geçmesi.",
+      "gridPos": {
+        "x": 0,
+        "y": 20,
+        "w": 14,
+        "h": 8
+      },
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "queryType": "sql",
+          "format": 1,
+          "rawSql": "SELECT intDiv(sim_time_ms, 1000) AS \"Sim. sn\",\n       junction_id AS \"Kavşak\",\n       concat(from_plan, ' -> ', target_plan) AS \"Plan değişimi\",\n       congestion_level AS \"Seviye\",\n       dominant_approach AS \"Baskın kol\",\n       reason AS \"Gerekçe\"\nFROM traffic_db.signal_decisions\nWHERE run_id = '$run_id'\nORDER BY sim_time_ms, junction_id"
+        }
+      ],
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            }
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Seviye"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "high": {
+                        "color": "red",
+                        "index": 0
+                      },
+                      "medium": {
+                        "color": "orange",
+                        "index": 1
+                      },
+                      "low": {
+                        "color": "green",
+                        "index": 2
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": 15,
+      "type": "timeseries",
+      "title": "Pencere işleme gecikmesi",
+      "description": "Bir pencerenin son ham ölçümünden Spark'ın o pencereyi işleyip yazdığı ana kadar geçen süre. Watermark bekleme süresini de içerir, bu yüzden pencere süresinden kısa olamaz. Hem sabit hem adaptif koşularda ölçülür.",
+      "gridPos": {
+        "x": 14,
+        "y": 20,
+        "w": 10,
+        "h": 8
+      },
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "queryType": "sql",
+          "format": 0,
+          "rawSql": "SELECT event_time AS time,\n       junction_id,\n       processing_latency_ms\nFROM traffic_db.junction_metrics\nWHERE run_id = '$run_id' AND $__timeFilter(event_time)\nORDER BY time"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 0,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 16,
+      "type": "timeseries",
+      "title": "Uçtan uca gecikme",
+      "description": "Plan değişikliği başına ölçülen gecikme: kararı tetikleyen ham ölçümden planın SUMO'da uygulanmasına kadar. Yalnızca komut üretildiğinde kayıt oluştuğu için noktalar seyrektir; sabit zamanlı koşularda hiç veri bulunmaz.",
+      "gridPos": {
+        "x": 0,
+        "y": 28,
+        "w": 12,
+        "h": 7
+      },
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "queryType": "sql",
+          "format": 0,
+          "rawSql": "SELECT event_time AS time,\n       junction_id,\n       e2e_latency_ms\nFROM traffic_db.system_latency\nWHERE run_id = '$run_id' AND $__timeFilter(event_time)\nORDER BY time"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 0,
+            "showPoints": "always",
+            "pointSize": 8
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 17,
+      "type": "timeseries",
+      "title": "İşlenen kayıt/sn",
+      "description": "Spark'ın batch başına işleme hızı. Burada aranan yüksek sayı değil, akışın kesintisiz olması: çizginin düşüp sıfırda kalması veri akışının koptuğu anlamına gelir.",
+      "gridPos": {
+        "x": 12,
+        "y": 28,
+        "w": 12,
+        "h": 7
+      },
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "queryType": "sql",
+          "format": 0,
+          "rawSql": "SELECT event_time AS time,\n       processed_rows_per_sec AS \"kayıt/sn\"\nFROM traffic_db.spark_system_metrics\nWHERE run_id = '$run_id' AND batch_id >= 1 AND input_rows > 0 AND $__timeFilter(event_time)\nORDER BY time"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": false
+        },
+        "tooltip": {
+          "mode": "single",
+          "sort": "none"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 12,
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          }
+        },
+        "overrides": []
+      }
+    }
+  ]
+}
