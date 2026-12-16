@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  lane_drop senaryosu için şerit kapatma tanımı (DURUM.md teknik not #1).
+
+  120-540 sn arasında koridorun merkez kesitinde (J1-J2 ve J2-J3) ana arterin
+  her iki yöndeki sağ şeridi (_0) kapatılır; araçlar açık olan sol şeritten (_1)
+  akmaya devam eder. Böylece koridor kapasitesi yarıya düşer.
+-->
+<additional>
+    <rerouter id="rr_lane_drop_eb" edges="W_to_J1 J1_to_J2 J2_to_J3">
+        <interval begin="120" end="540">
+            <closingLaneReroute id="J1_to_J2_0" disallow="all"/>
+            <closingLaneReroute id="J2_to_J3_0" disallow="all"/>
+        </interval>
+    </rerouter>
+
+    <rerouter id="rr_lane_drop_wb" edges="E_to_J3 J3_to_J2 J2_to_J1">
+        <interval begin="120" end="540">
+            <closingLaneReroute id="J3_to_J2_0" disallow="all"/>
+            <closingLaneReroute id="J2_to_J1_0" disallow="all"/>
+        </interval>
+    </rerouter>
+</additional>

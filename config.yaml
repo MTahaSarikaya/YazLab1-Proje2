@@ -31,10 +31,12 @@ network:
     normal: "sumo/scenarios/normal.rou.xml"
     surge: "sumo/scenarios/surge.rou.xml"
     lane_drop: "sumo/scenarios/lane_drop.rou.xml"
+  scenario_additionals:
+    lane_drop: "sumo/scenarios/lane_drop.add.xml"
   plan_cycles_s:
     fixed: 60
-    plan_1: 75
-    plan_2: 75
+    plan_1: 60
+    plan_2: 60
   junctions:
     - id: "J1"
       tls_id: "J1"

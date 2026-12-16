@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Çorlu — Bülent Ecevit Bulvarı (J1, J2, J3) Sinyal Planları (CONTRACT.md §4)
+
+  Tüm 3 plan ortak 60 sn çevrim süresini kullanır (DURUM.md teknik not #2).
+  NOT: SUMO aynı TLS için birden fazla program yüklendiğinde SON tanımlananı
+  varsayılan aktif program yapar; bu yüzden "fixed" her kavşakta en sona konur.
+
+  Plan dağılımları (çevrim = 60 sn, her sarı faz = 3 sn):
+    - fixed  : Ana yol 27s G + 3s y | Yan yol 27s G + 3s y  (dengeli taban plan)
+    - plan_1 : Ana yol 41s G + 3s y | Yan yol 13s G + 3s y  (ana yol öncelikli)
+    - plan_2 : Ana yol 15s G + 3s y | Yan yol 39s G + 3s y  (yan yol öncelikli)
+
+  Offset'ler (50 km/s ≈ 13.89 m/s, J1->J2 515m ≈ 37s, J2->J3 401m ≈ 29s):
+    - J1: offset=0
+    - J2: offset=36
+    - J3: offset=6  (36 + 30 = 66 ≡ 6 mod 60)
+-->
+<additional>
+
+    <!-- =================================================================== -->
+    <!-- J1: Bülent Ecevit Blv. x Mustafa Kemal 2. Sk. / Atay Cd. (14 link)  -->
+    <!-- =================================================================== -->
+    <tlLogic id="J1" type="static" programID="plan_1" offset="0">
+        <phase duration="41" state="rrrGGGgrrrGGGg"/>
+        <phase duration="3"  state="rrryyyyrrryyyy"/>
+        <phase duration="13" state="GGgrrrrGGgrrrr"/>
+        <phase duration="3"  state="yyyrrrryyyrrrr"/>
+    </tlLogic>
+
+    <tlLogic id="J1" type="static" programID="plan_2" offset="0">
+        <phase duration="15" state="rrrGGGgrrrGGGg"/>
+        <phase duration="3"  state="rrryyyyrrryyyy"/>
+        <phase duration="39" state="GGgrrrrGGgrrrr"/>
+        <phase duration="3"  state="yyyrrrryyyrrrr"/>
+    </tlLogic>
+
+    <tlLogic id="J1" type="static" programID="fixed" offset="0">
+        <phase duration="27" state="rrrGGGgrrrGGGg"/>
+        <phase duration="3"  state="rrryyyyrrryyyy"/>
+        <phase duration="27" state="GGgrrrrGGgrrrr"/>
+        <phase duration="3"  state="yyyrrrryyyrrrr"/>
+    </tlLogic>
+
+    <!-- =================================================================== -->
+    <!-- J2: Bülent Ecevit Blv. x Mustafa Kemal Cd. / Güldalı Sk. (14 link)  -->
+    <!-- =================================================================== -->
+    <tlLogic id="J2" type="static" programID="plan_1" offset="36">
+        <phase duration="41" state="GGGgrrrGGGgrrr"/>
+        <phase duration="3"  state="yyyyrrryyyyrrr"/>
+        <phase duration="13" state="rrrrGGgrrrrGGg"/>
+        <phase duration="3"  state="rrrryyyrrrryyy"/>
+    </tlLogic>
+
+    <tlLogic id="J2" type="static" programID="plan_2" offset="36">
+        <phase duration="15" state="GGGgrrrGGGgrrr"/>
+        <phase duration="3"  state="yyyyrrryyyyrrr"/>
+        <phase duration="39" state="rrrrGGgrrrrGGg"/>
+        <phase duration="3"  state="rrrryyyrrrryyy"/>
+    </tlLogic>
+
+    <tlLogic id="J2" type="static" programID="fixed" offset="36">
+        <phase duration="27" state="GGGgrrrGGGgrrr"/>
+        <phase duration="3"  state="yyyyrrryyyyrrr"/>
+        <phase duration="27" state="rrrrGGgrrrrGGg"/>
+        <phase duration="3"  state="rrrryyyrrrryyy"/>
+    </tlLogic>
+
+    <!-- =================================================================== -->
+    <!-- J3: Bülent Ecevit Blv. x Şinasi Kurşun Cd. (14 link)                -->
+    <!-- =================================================================== -->
+    <tlLogic id="J3" type="static" programID="plan_1" offset="6">
+        <phase duration="41" state="rrrGGGgrrrGGGg"/>
+        <phase duration="3"  state="rrryyyyrrryyyy"/>
+        <phase duration="13" state="GGgrrrrGGgrrrr"/>
+        <phase duration="3"  state="yyyrrrryyyrrrr"/>
+    </tlLogic>
+
+    <tlLogic id="J3" type="static" programID="plan_2" offset="6">
+        <phase duration="15" state="rrrGGGgrrrGGGg"/>
+        <phase duration="3"  state="rrryyyyrrryyyy"/>
+        <phase duration="39" state="GGgrrrrGGgrrrr"/>
+        <phase duration="3"  state="yyyrrrryyyrrrr"/>
+    </tlLogic>
+
+    <tlLogic id="J3" type="static" programID="fixed" offset="6">
+        <phase duration="27" state="rrrGGGgrrrGGGg"/>
+        <phase duration="3"  state="rrryyyyrrryyyy"/>
+        <phase duration="27" state="GGgrrrrGGgrrrr"/>
+        <phase duration="3"  state="yyyrrrryyyrrrr"/>
+    </tlLogic>
+
+</additional>

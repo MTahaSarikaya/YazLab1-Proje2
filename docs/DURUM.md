@@ -12,7 +12,13 @@ için tutulur. Değişiklik yapan günceller ve koduyla aynı commit'te gönderi
 
 ## 1. Tek cümleyle durum
 
-Altyapı, eşik tabanlı karar servisi, Grafana dashboard'u ve **SUMO 3 kavşaklı gerçek koridor ağı** (`sumo/network/map.net.xml` + `config.yaml` gerçek ID'leri) hazır — **Aşama 1 iki taraf için de tamamlandı**. Taha'nın tarafı 1, 2 ve 3. aşamada bitti. Mustafa'nın tarafında sırada Aşama 2 (`tls.add.xml`, 3 senaryo ve `traci_bridge.py` producer) ve Aşama 3 (`spark/streaming_job.py` + `traci_bridge.py` komut dinleme/gecikme) var; sistem henüz uçtan uca değil, parça parça çalıştırılabiliyor.
+Altyapı, eşik tabanlı karar servisi, Grafana dashboard'u, **SUMO 3 kavşaklı
+gerçek koridor ağı**, **sinyal planları (`tls.add.xml`)**, **3 stokastik
+senaryo (`normal`, `surge`, `lane_drop`)** ve **`traci_bridge.py` Kafka
+producer kısmı** hazır — **Aşama 1 ve Aşama 2 iki taraf için de tamamlandı**.
+Taha'nın tarafı 3. aşamada da bitti. Mustafa'nın tarafında sırada **Aşama 3**
+(`spark/streaming_job.py` + `traci_bridge.py` komut dinleme ve gecikme kaydı)
+var; Aşama 3 bitince sistem uçtan uca kapalı döngüde çalışacak.
 
 ## 2. En son ne yapıldı
 
@@ -89,6 +95,34 @@ Altyapı, eşik tabanlı karar servisi, Grafana dashboard'u ve **SUMO 3 kavşakl
     ortamda sıfır uyarıyla yüklendiği doğrulandı. `sumo/network/.gitkeep`
     temizlendi.
 
+- **16 Aralık — Aşama 2, Mustafa'nın parçası bitti.**
+  - `sumo/network/tls.add.xml`: `J1`, `J2`, `J3` için ortak 60 sn çevrimli
+    (`config.yaml` → `plan_cycles_s` güncellendi) ve koordineli offset'li
+    (`J1: 0`, `J2: 36`, `J3: 6`) `fixed` (27/3/27/3), `plan_1` (41/3/13/3) ve
+    `plan_2` (15/3/39/3) planları yazıldı (`fixed` varsayılan aktif program
+    olması için son sırada).
+  - `sumo/scenarios/`: `probability="..."` tabanlı, 720. sn'de üretimi duran
+    `normal.rou.xml`, çift dalgalı `surge.rou.xml` (ana yol zirve → yan yol
+    zirve), `lane_drop.rou.xml` ve 120–540 sn arası sağ şerit kapatma tanımı
+    `lane_drop.add.xml` (`config.yaml` → `scenario_additionals`) yazıldı.
+    `sumo/scenarios/.gitkeep` temizlendi.
+  - **Ön testler geçti (SUMO 1.20.0):**
+    - Seed `101` vs `102` stokastik farklılığı ve aynı seed determinizmi 3/3
+      senaryoda doğrulandı (`normal`: 525 vs 572, `surge`: 854 vs 817,
+      `lane_drop`: 622 vs 604).
+    - Kalibrasyon tohumu `1`'de plan etkisi doğrulandı: `surge`'da bekleme
+      `42.75 sn → 25.84 sn` (-%39.6, 0 tamamlanmamış); `lane_drop`'ta bekleme
+      `67.94 sn → 41.68 sn` (-%38.7, 47 → 0 tamamlanmamış).
+    - `setProgram()` geçiş testinde ham çağrının sarı atlaması (`G → r`)
+      yaptığı yakalandı; `safe_set_program()` (mevcut faz indeksi ve sarı
+      süresi korunarak geçiş) ile **0 sarı atlama**, **min sarı = 3 sn** ve
+      **0 çarpışma** doğrulandı.
+  - `sumo/traci_bridge.py` (producer kısmı): `speed_factor=4.0`, `getTime() < 920`,
+    `--time-to-teleport -1`, `--tripinfo-output` (`write-unfinished`) ve
+    `--summary-output` ile Docker `sumo` container'ında canlı Kafka (`traffic.raw`)
+    testi geçti (`CONTRACT.md` §5 şeması, boş şeritte `mean_speed_mps: null`,
+    `getLastStepOccupancy() * 100.0` ile `0.0–100.0` yüzde dönüşümü doğrulandı).
+
 ## 3. Proje ne yapacak (özet)
 
 Birbirine bağlı üç sinyalize kavşak SUMO'da simüle edilir. Araç ve kavşak
@@ -129,8 +163,15 @@ YazLab1-Proje2/
 ├── .gitignore                 OSM dump, koşu çıktıları, volume'ler, .env
 ├── .env.example               yalnızca 3 adres değişkeni (config.yaml ezmesi)
 ├── sumo/
-│   ├── network/map.net.xml    Çorlu Bülent Ecevit Blv. 3 kavşaklı temiz ağ
-│   └── scenarios/.gitkeep     3 senaryo .rou.xml buraya
+│   ├── network/
+│   │   ├── map.net.xml        Çorlu Bülent Ecevit Blv. 3 kavşaklı temiz ağ
+│   │   └── tls.add.xml        fixed / plan_1 / plan_2 sinyal planları
+│   ├── scenarios/
+│   │   ├── normal.rou.xml     Normal trafik senaryosu (probability)
+│   │   ├── surge.rou.xml      Çift dalgalı ani talep artışı senaryosu
+│   │   ├── lane_drop.rou.xml  Şerit daralması trafik talebi
+│   │   └── lane_drop.add.xml  120-540 sn sağ şerit kapatma (closingLaneReroute)
+│   └── traci_bridge.py        TraCI döngüsü + Kafka traffic.raw producer
 ├── docker-compose.yml         tum yigin (kafka, clickhouse, grafana, spark, karar servisi)
 ├── spark/
 │   └── spark_skeleton.py      Asama 1 kanit testi iskeleti
@@ -173,9 +214,9 @@ Kesin liste `CONTRACT.md` dosyasında. Özet:
 | Yol | Sahip | Ne olacak |
 | --- | --- | --- |
 | `sumo/network/map.net.xml` | Mustafa | netconvert çıktısı, üç kavşaklı ağ ✔ |
-| `sumo/network/tls.add.xml` | Mustafa | fixed / plan_1 / plan_2 sinyal planları |
-| `sumo/scenarios/*.rou.xml` | Mustafa | normal, surge, lane_drop |
-| `sumo/traci_bridge.py` | Mustafa | TraCI döngüsü, Kafka yazma, komut uygulama |
+| `sumo/network/tls.add.xml` | Mustafa | fixed / plan_1 / plan_2 sinyal planları ✔ |
+| `sumo/scenarios/*.rou.xml` | Mustafa | normal, surge, lane_drop (+ `lane_drop.add.xml`) ✔ |
+| `sumo/traci_bridge.py` | Mustafa | TraCI döngüsü, Kafka yazma ✔ (komut uygulama Aşama 3) |
 | `spark/streaming_job.py` | Mustafa | pencere tabanlı gösterge hesabı |
 | `config.yaml` kavşak/şerit bölümü | Mustafa | gerçek ID'ler ✔ |
 | `docker-compose.yml` | Taha | tüm yığın |
@@ -213,17 +254,17 @@ Kesin liste `CONTRACT.md` dosyasında. Özet:
 
 ## 5. Sırada ne var
 
-1. **Aşama 2 — Sinyal planları (`sumo/network/tls.add.xml`):** 3 kavşak için
-   `fixed`, `plan_1` (ana yol öncelikli) ve `plan_2` (yan yol öncelikli)
-   planlarını hazırlayıp `setProgram` geçişini `sumo-gui` ile doğrulamak.
-2. **Aşama 2 — 3 trafik senaryosu (`sumo/scenarios/`):** `probability="..."`
-   tabanlı `normal`, `surge` ve `lane_drop` senaryolarını üretip tohum 101 vs
-   102 stokastik farkını ve alternatif planların etkisini doğrulamak.
-3. **Aşama 2 — `sumo/traci_bridge.py` (producer):** 1 Hz şerit verisini
-   `traffic.raw` topic'ine basıp Kafka yolunu uçtan uca kanıtlamak.
-4. **Aşama 3 — `spark/streaming_job.py` ve `traci_bridge.py` komut dinleme:**
-   10 sn pencere metriklerini ClickHouse + `traffic.metrics`'e yazıp kapalı
-   döngüyü tamamlamak.
+1. **Aşama 3 — `spark/streaming_job.py`:** `--run-id`, temiz checkpoint,
+   `withWatermark` öncesi `run_id` filtresi, `batch_id = -1` hazır sinyali,
+   10 sn pencere + 5 sn watermark + 1 sn trigger ile ClickHouse
+   `junction_metrics` + Kafka `traffic.metrics` yazımı ve `query.lastProgress`
+   ile `spark_system_metrics` kaydı + 900.000 ms temiz kapanış.
+2. **Aşama 3 — `sumo/traci_bridge.py` komut dinleme ve gecikme kaydı:**
+   `signal.commands` non-blocking `poll(timeout_ms=0)`, aktif `run_id`
+   kontrolü, `safe_set_program()` uygulaması ve ClickHouse `system_latency`
+   yazımı.
+3. **Aşama 4 — Kapalı döngü entegrasyon & kalibrasyon:** Demo verisinin
+   temizlenmesi ve `[1, 2]` tohumlarıyla eşik/hysteresis doğrulaması.
 
 ## 6. Riskler ve açık konular
 
@@ -249,6 +290,14 @@ Kesin liste `CONTRACT.md` dosyasında. Özet:
   `sumolib==1.20.0` ayrıca kurulmalı; SUMO Dockerfile'ında eklendi, yerel
   kurulumda da gerekiyor. CONTRACT §1'deki bağımlılık listesi bu yönüyle
   eksik.
+
+- **Doğrulandı — `traci.lane.getLastStepOccupancy()` 0–1 oranı döner.**
+  SUMO 1.20.0'da bu çağrı yüzde değil `0.0–1.0` kesir döndürüyor; `traci_bridge.py`
+  içinde `* 100.0` ile `CONTRACT.md` §4'teki `0.0–100.0` aralığına çevrildi.
+
+- **Doğrulandı — `lane_drop` ve ortak 60 sn çevrim çözüldü.** Teknik madde #1
+  (`lane_drop.add.xml` + `config.yaml` → `scenario_additionals`) ve #2 (3 plan
+  için ortak 60 sn çevrim + `safe_set_program()`) Aşama 2'de uygulandı.
 
 - **README güncelliğini yitirdi.** Dosyanın başındaki "Durum: Kurulum
   aşaması, henüz çalışan bir servis yok" notu ve "Çalıştırma" bölümündeki

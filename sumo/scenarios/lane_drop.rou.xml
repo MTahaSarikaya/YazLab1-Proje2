@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Senaryo 3: Kapasite Kaybı / Şerit Daralması (Lane Drop)
+  - Orta-yüksek ana arter talebi (2 şerit açıkken fixed rahatlıkla taşır: ~0.30 < 0.45 araç/sn).
+  - 120-540 sn arasında lane_drop.add.xml ile J1-J2 ve J2-J3 kesitlerinde her iki yöndeki
+    sağ şerit (_0) kapatılır; araçlar açık sol şeritten (_1) akarak darboğaz oluşturur.
+  - Dönüş rotaları kapalı sağ şeride bağımlı olmayacak şekilde açık sol şerit (_1)
+    bağlantılarını kullanır.
+  - Tüm akışlar probability="..." ile stokastik tanımlıdır; üretim 720. sn'de durur.
+-->
+<routes>
+    <vType id="car" vClass="passenger" accel="2.6" decel="4.5" sigma="0.5"
+           length="4.5" minGap="2.5" maxSpeed="13.89" departLane="best" departSpeed="max"/>
+
+    <!-- Ana arter rotaları (tüm dönüşler açık _1 şerit bağlantılarından) -->
+    <route id="main_W_E" edges="W_to_J1 J1_to_J2 J2_to_J3 J3_to_E"/>
+    <route id="main_E_W" edges="E_to_J3 J3_to_J2 J2_to_J1 J1_to_W"/>
+    <route id="W_to_J2N" edges="W_to_J1 J1_to_J2 J2_N_out"/>
+    <route id="W_to_J3N" edges="W_to_J1 J1_to_J2 J2_to_J3 J3_N_out"/>
+    <route id="E_to_J2S" edges="E_to_J3 J3_to_J2 J2_S_out"/>
+    <route id="E_to_J1S" edges="E_to_J3 J3_to_J2 J2_to_J1 J1_S_out"/>
+
+    <!-- Yan yol rotaları (düz geçiş + açık _1 şeridine sola katılım) -->
+    <route id="J1_N_S" edges="J1_N_in J1_S_out"/>
+    <route id="J1_N_E" edges="J1_N_in J1_to_J2 J2_to_J3 J3_to_E"/>
+    <route id="J1_S_N" edges="J1_S_in J1_N_out"/>
+
+    <route id="J2_N_S" edges="J2_N_in J2_S_out"/>
+    <route id="J2_N_E" edges="J2_N_in J2_to_J3 J3_to_E"/>
+    <route id="J2_S_N" edges="J2_S_in J2_N_out"/>
+    <route id="J2_S_W" edges="J2_S_in J2_to_J1 J1_to_W"/>
+
+    <route id="J3_N_S" edges="J3_N_in J3_S_out"/>
+    <route id="J3_S_N" edges="J3_S_in J3_N_out"/>
+    <route id="J3_S_W" edges="J3_S_in J3_to_J2 J2_to_J1 J1_to_W"/>
+
+    <!-- Ana arter: orta-yüksek sürekli talep (0-720 sn) -->
+    <flow id="ld_main_WE" type="car" route="main_W_E" begin="0" end="720" probability="0.28" departLane="best" departSpeed="max"/>
+    <flow id="ld_main_EW" type="car" route="main_E_W" begin="0" end="720" probability="0.28" departLane="best" departSpeed="max"/>
+    <flow id="ld_W_J2N"   type="car" route="W_to_J2N" begin="0" end="720" probability="0.015" departLane="best" departSpeed="max"/>
+    <flow id="ld_W_J3N"   type="car" route="W_to_J3N" begin="0" end="720" probability="0.015" departLane="best" departSpeed="max"/>
+    <flow id="ld_E_J2S"   type="car" route="E_to_J2S" begin="0" end="720" probability="0.015" departLane="best" departSpeed="max"/>
+    <flow id="ld_E_J1S"   type="car" route="E_to_J1S" begin="0" end="720" probability="0.015" departLane="best" departSpeed="max"/>
+
+    <!-- Yan yollar: düşük-orta sabit talep -->
+    <flow id="ld_J1_NS"   type="car" route="J1_N_S"   begin="0" end="720" probability="0.045" departLane="best" departSpeed="max"/>
+    <flow id="ld_J1_NE"   type="car" route="J1_N_E"   begin="0" end="720" probability="0.01" departLane="best" departSpeed="max"/>
+    <flow id="ld_J1_SN"   type="car" route="J1_S_N"   begin="0" end="720" probability="0.055" departLane="best" departSpeed="max"/>
+
+    <flow id="ld_J2_NS"   type="car" route="J2_N_S"   begin="0" end="720" probability="0.045" departLane="best" departSpeed="max"/>
+    <flow id="ld_J2_NE"   type="car" route="J2_N_E"   begin="0" end="720" probability="0.01" departLane="best" departSpeed="max"/>
+    <flow id="ld_J2_SN"   type="car" route="J2_S_N"   begin="0" end="720" probability="0.045" departLane="best" departSpeed="max"/>
+    <flow id="ld_J2_SW"   type="car" route="J2_S_W"   begin="0" end="720" probability="0.01" departLane="best" departSpeed="max"/>
+
+    <flow id="ld_J3_NS"   type="car" route="J3_N_S"   begin="0" end="720" probability="0.055" departLane="best" departSpeed="max"/>
+    <flow id="ld_J3_SN"   type="car" route="J3_S_N"   begin="0" end="720" probability="0.045" departLane="best" departSpeed="max"/>
+    <flow id="ld_J3_SW"   type="car" route="J3_S_W"   begin="0" end="720" probability="0.01" departLane="best" departSpeed="max"/>
+</routes>
