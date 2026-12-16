@@ -6,16 +6,13 @@ Bu dosya projenin o anki durumunu tek yerde toplar: nerede kaldık, en son ne
 yapıldı, sırada ne var. Paralel çalışırken ikimizin de aynı resme bakması
 için tutulur. Değişiklik yapan günceller ve koduyla aynı commit'te gönderir.
 
-**Son güncelleme:** 27 Kasım 2026
+**Son güncelleme:** 16 Aralık 2026
 
 ---
 
 ## 1. Tek cümleyle durum
 
-Altyapı, eşik tabanlı karar servisi ve Grafana dashboard'u çalışıyor —
-**Taha'nın tarafı 1, 2 ve 3. aşamada bitti**. SUMO ağı, senaryolar, TraCI
-köprüsü ve Spark akış işi (Mustafa'nın tarafı) henüz yok; sistem bu yüzden
-hâlâ uçtan uca değil, parça parça çalıştırılabiliyor.
+Altyapı, eşik tabanlı karar servisi, Grafana dashboard'u ve **SUMO 3 kavşaklı gerçek koridor ağı** (`sumo/network/map.net.xml` + `config.yaml` gerçek ID'leri) hazır — **Aşama 1 iki taraf için de tamamlandı**. Taha'nın tarafı 1, 2 ve 3. aşamada bitti. Mustafa'nın tarafında sırada Aşama 2 (`tls.add.xml`, 3 senaryo ve `traci_bridge.py` producer) ve Aşama 3 (`spark/streaming_job.py` + `traci_bridge.py` komut dinleme/gecikme) var; sistem henüz uçtan uca değil, parça parça çalıştırılabiliyor.
 
 ## 2. En son ne yapıldı
 
@@ -76,6 +73,22 @@ hâlâ uçtan uca değil, parça parça çalıştırılabiliyor.
   Her panel Grafana sorgu API'sinden tek tek doğrulandı ve dashboard
   tarayıcıda gözle kontrol edildi; 12 panelin hepsi veri çiziyor.
 
+- **16 Aralık — Aşama 1, Mustafa'nın parçası bitti.** Tekirdağ / Çorlu
+  **Bülent Ecevit Bulvarı** üzerinde birbirine bağlı 3 ışıklı kavşaklı gerçek
+  koridor seçildi ve OpenStreetMap'ten çekilerek `netconvert` ile temiz
+  `sumo/network/map.net.xml` ağı üretildi (sıfır uyarı, UTM projeksiyonlu):
+  - `J1`: Bülent Ecevit Blv. × Mustafa Kemal 2. Sk. / Atay Cd.
+  - `J2`: Bülent Ecevit Blv. × Mustafa Kemal Cd. / Güldalı Sk. (`J1–J2`: ~531 m)
+  - `J3`: Bülent Ecevit Blv. × Şinasi Kurşun Cd. (`J2–J3`: ~415 m)
+  - Ana arter her yönde 2 şerit (4 `main` giriş şeridi/kavşak), yan yollar her
+    yönde 1 şerit (2 `side` giriş şeridi/kavşak) — toplam 20 kenar, 11 düğüm,
+    3 trafik ışığı (`J1`, `J2`, `J3`) ve 18 giriş şeridi.
+  - Gerçek `tls_id`, `main` ve `side` şerit ID'leri `config.yaml`'a işlendi.
+  - Yerel (`.venv`) ve Docker SUMO container sürümlerinin birebir
+    `Eclipse SUMO sumo Version 1.20.0` olduğu ve `map.net.xml`'in her iki
+    ortamda sıfır uyarıyla yüklendiği doğrulandı. `sumo/network/.gitkeep`
+    temizlendi.
+
 ## 3. Proje ne yapacak (özet)
 
 Birbirine bağlı üç sinyalize kavşak SUMO'da simüle edilir. Araç ve kavşak
@@ -116,7 +129,7 @@ YazLab1-Proje2/
 ├── .gitignore                 OSM dump, koşu çıktıları, volume'ler, .env
 ├── .env.example               yalnızca 3 adres değişkeni (config.yaml ezmesi)
 ├── sumo/
-│   ├── network/.gitkeep       .net.xml + tls.add.xml buraya
+│   ├── network/map.net.xml    Çorlu Bülent Ecevit Blv. 3 kavşaklı temiz ağ
 │   └── scenarios/.gitkeep     3 senaryo .rou.xml buraya
 ├── docker-compose.yml         tum yigin (kafka, clickhouse, grafana, spark, karar servisi)
 ├── spark/
@@ -159,12 +172,12 @@ Kesin liste `CONTRACT.md` dosyasında. Özet:
 
 | Yol | Sahip | Ne olacak |
 | --- | --- | --- |
-| `sumo/network/map.net.xml` | Mustafa | netconvert çıktısı, üç kavşaklı ağ |
+| `sumo/network/map.net.xml` | Mustafa | netconvert çıktısı, üç kavşaklı ağ ✔ |
 | `sumo/network/tls.add.xml` | Mustafa | fixed / plan_1 / plan_2 sinyal planları |
 | `sumo/scenarios/*.rou.xml` | Mustafa | normal, surge, lane_drop |
 | `sumo/traci_bridge.py` | Mustafa | TraCI döngüsü, Kafka yazma, komut uygulama |
 | `spark/streaming_job.py` | Mustafa | pencere tabanlı gösterge hesabı |
-| `config.yaml` kavşak/şerit bölümü | Mustafa | gerçek ID'ler |
+| `config.yaml` kavşak/şerit bölümü | Mustafa | gerçek ID'ler ✔ |
 | `docker-compose.yml` | Taha | tüm yığın |
 | `infra/clickhouse/init.sql` | Taha | 4 tablo, tek şema kaynağı |
 | `infra/spark/run_spark.sh` | Taha | Spark çalıştırma script'i (LF) |
@@ -200,15 +213,17 @@ Kesin liste `CONTRACT.md` dosyasında. Özet:
 
 ## 5. Sırada ne var
 
-1. **Gerçek koridoru seç.** Birbirini gerçekten etkileyen üç bağlantılı
-   sinyalize kavşak. OpenStreetMap'ten dışa aktar.
-2. **`netconvert` ile dönüştür.** Dönüşümden sonra kavşakların trafik
-   ışıklarını ve bağlantılarını koruduğunu doğrula — OSM verisi çoğu zaman
-   eksik gelir, bu adım sanıldığından uzun sürer.
-3. **SUMO'dan Kafka'ya tek bir kayıt geçir.** Bu yol çalışana kadar başka
-   hiçbir şeyin anlamı yok; yığının geri kalanı buna asılı.
-
-Grafana'yla veya raporla başlamayın. Uzun olan kalem altyapı.
+1. **Aşama 2 — Sinyal planları (`sumo/network/tls.add.xml`):** 3 kavşak için
+   `fixed`, `plan_1` (ana yol öncelikli) ve `plan_2` (yan yol öncelikli)
+   planlarını hazırlayıp `setProgram` geçişini `sumo-gui` ile doğrulamak.
+2. **Aşama 2 — 3 trafik senaryosu (`sumo/scenarios/`):** `probability="..."`
+   tabanlı `normal`, `surge` ve `lane_drop` senaryolarını üretip tohum 101 vs
+   102 stokastik farkını ve alternatif planların etkisini doğrulamak.
+3. **Aşama 2 — `sumo/traci_bridge.py` (producer):** 1 Hz şerit verisini
+   `traffic.raw` topic'ine basıp Kafka yolunu uçtan uca kanıtlamak.
+4. **Aşama 3 — `spark/streaming_job.py` ve `traci_bridge.py` komut dinleme:**
+   10 sn pencere metriklerini ClickHouse + `traffic.metrics`'e yazıp kapalı
+   döngüyü tamamlamak.
 
 ## 6. Riskler ve açık konular
 

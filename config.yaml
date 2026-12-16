@@ -23,7 +23,7 @@ spark:
   watermark_delay_s: 5
   trigger_interval_s: 1                    # 1 gerçek sn = 4 sim sn (düşük tepki gecikmesi için)
 
-# Aşama 1 sonunda gerçek SUMO kavşak, şerit ve çevrim süreleri buraya işlenecek
+# Gerçek SUMO kavşak ve şerit ID'leri (Çorlu — Bülent Ecevit Bulvarı koridoru)
 network:
   net_file: "sumo/network/map.net.xml"
   tls_file: "sumo/network/tls.add.xml"
@@ -37,29 +37,29 @@ network:
     plan_2: 75
   junctions:
     - id: "J1"
-      tls_id: "TLS_J1"
+      tls_id: "J1"
       lanes:
-        main: ["E1_in_0", "E1_in_1"]
-        side: ["E2_in_0"]
+        main: ["W_to_J1_0", "W_to_J1_1", "J2_to_J1_0", "J2_to_J1_1"]
+        side: ["J1_N_in_0", "J1_S_in_0"]
       plans:
         default: "fixed"
         main_priority: "plan_1"
         side_priority: "plan_2"
       # thresholds_override: {}            # İsteğe bağlı kavşak bazlı eşik ezmesi
     - id: "J2"
-      tls_id: "TLS_J2"
+      tls_id: "J2"
       lanes:
-        main: ["E3_in_0", "E3_in_1"]
-        side: ["E4_in_0"]
+        main: ["J1_to_J2_0", "J1_to_J2_1", "J3_to_J2_0", "J3_to_J2_1"]
+        side: ["J2_N_in_0", "J2_S_in_0"]
       plans:
         default: "fixed"
         main_priority: "plan_1"
         side_priority: "plan_2"
     - id: "J3"
-      tls_id: "TLS_J3"
+      tls_id: "J3"
       lanes:
-        main: ["E5_in_0", "E5_in_1"]
-        side: ["E6_in_0"]
+        main: ["J2_to_J3_0", "J2_to_J3_1", "E_to_J3_0", "E_to_J3_1"]
+        side: ["J3_N_in_0", "J3_S_in_0"]
       plans:
         default: "fixed"
         main_priority: "plan_1"
