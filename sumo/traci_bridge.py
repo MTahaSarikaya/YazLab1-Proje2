@@ -1,13 +1,16 @@
-"""SUMO TraCI <-> Kafka veri köprüsü (CONTRACT.md §3, §4, §5, §7).
+"""SUMO TraCI <-> Kafka veri köprüsü ve canlı sinyal kontrolü (CONTRACT.md §3-7).
 
 Bu modül SUMO simülasyonunu sabit hız faktörüyle (varsayılan speed_factor=4.0)
-çalıştırır ve her simülasyon saniyesinde (1 Hz) config.yaml'da tanımlı tüm
-giriş şeritlerinin ham ölçümlerini Kafka `traffic.raw` topic'ine yazar.
-
-- Aşama 2: TraCI simülasyon döngüsü, 1 Hz `traffic.raw` üretimi, güvenli
-  `safe_set_program` yardımcısı, zorunlu tripinfo/summary çıktıları.
-- Aşama 3'te eklenecek: `signal.commands` non-blocking consumer (`poll(timeout_ms=0)`)
-  ve ClickHouse `system_latency` uçtan uca gecikme kaydı.
+çalıştırır ve kapalı döngünün iki ucunu yönetir:
+  1) Her simülasyon saniyesinde (1 Hz) config.yaml'da tanımlı tüm giriş
+     şeritlerinin ham ölçümlerini Kafka `traffic.raw` topic'ine basar.
+  2) `--mode adaptive` iken Kafka `signal.commands` topic'ini simülasyon
+     döngüsünde non-blocking `poll(timeout_ms=0)` ile dinler; yalnızca aktif
+     `run_id`'ye ait komutları sarı fazı atlamadan (`safe_set_program`) canlı
+     uygular ve uçtan uca gecikmeyi (`applied_wall_ms - source_max_wall_ms`)
+     ClickHouse `traffic_db.system_latency` tablosuna kaydeder.
+  3) `--mode fixed` iken hiçbir komut dinlemez/uygulamaz ve `system_latency`
+     tablosuna yazmaz.
 
 Çalıştırma (CONTRACT.md §7):
     docker compose run --rm sumo python /app/sumo/traci_bridge.py \\
@@ -27,18 +30,32 @@ import os
 import sys
 import time
 from pathlib import Path
+from typing import Any
 
+import clickhouse_connect
 import traci
 import yaml
-from kafka import KafkaProducer
+from kafka import KafkaConsumer, KafkaProducer
 
 CONNECT_RETRIES = 20
 CONNECT_RETRY_DELAY_S = 2.0
 
+SYSTEM_LATENCY_COLUMNS = [
+    "command_id",
+    "run_id",
+    "junction_id",
+    "target_plan",
+    "sim_time_ms",
+    "source_max_wall_ms",
+    "decided_wall_ms",
+    "applied_wall_ms",
+    "e2e_latency_ms",
+]
+
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="SUMO TraCI -> Kafka veri köprüsü (CONTRACT.md §7)"
+        description="SUMO TraCI <-> Kafka veri ve kontrol köprüsü (CONTRACT.md §7)"
     )
     parser.add_argument("--config", default="/app/config.yaml",
                         help="config.yaml dosya yolu")
@@ -90,31 +107,70 @@ def resolve_project_path(base_dir: Path, raw_path: str) -> str:
     return str((base_dir / p).resolve())
 
 
-def connect_producer(config: dict) -> KafkaProducer:
-    """Düşük gecikmeli (linger_ms=5) Kafka producer bağlantısı açar."""
-    bootstrap = config["kafka"]["bootstrap_servers"]
-    linger_ms = int(config["kafka"].get("producer_linger_ms", 5))
+def _retry_connect(description: str, factory):
+    """Geçici başlangıç bağlantı hatalarında kontrollü yeniden deneme yapar."""
     last_exc: Exception | None = None
-
     for attempt in range(1, CONNECT_RETRIES + 1):
         try:
-            return KafkaProducer(
-                bootstrap_servers=bootstrap,
-                linger_ms=linger_ms,
-                key_serializer=lambda k: k.encode("utf-8"),
-                value_serializer=lambda v: json.dumps(v).encode("utf-8"),
-            )
+            return factory()
         except Exception as exc:  # noqa: BLE001
             last_exc = exc
             print(
-                f"Kafka producer baglanamadi ({attempt}/{CONNECT_RETRIES}): "
+                f"{description} baglanamadi ({attempt}/{CONNECT_RETRIES}): "
                 f"{exc.__class__.__name__}: {exc}",
                 file=sys.stderr,
                 flush=True,
             )
             time.sleep(CONNECT_RETRY_DELAY_S)
+    raise RuntimeError(f"{description} baglantisi kurulamadi: {last_exc}")
 
-    raise RuntimeError(f"Kafka producer baglantisi kurulamadi ({bootstrap}): {last_exc}")
+
+def connect_producer(config: dict) -> KafkaProducer:
+    """Düşük gecikmeli (linger_ms=5) Kafka producer bağlantısı açar."""
+    bootstrap = config["kafka"]["bootstrap_servers"]
+    linger_ms = int(config["kafka"].get("producer_linger_ms", 5))
+    return _retry_connect(
+        f"Kafka producer ({bootstrap})",
+        lambda: KafkaProducer(
+            bootstrap_servers=bootstrap,
+            linger_ms=linger_ms,
+            key_serializer=lambda k: k.encode("utf-8"),
+            value_serializer=lambda v: json.dumps(v).encode("utf-8"),
+        ),
+    )
+
+
+def connect_command_consumer(config: dict) -> KafkaConsumer:
+    """signal.commands topic'ini dinleyen Kafka consumer açar ve partition'ları ısındırır."""
+    bootstrap = config["kafka"]["bootstrap_servers"]
+    commands_topic = config["kafka"]["topics"]["commands"]
+
+    def factory():
+        consumer = KafkaConsumer(
+            commands_topic,
+            bootstrap_servers=bootstrap,
+            auto_offset_reset="latest",
+            enable_auto_commit=True,
+            value_deserializer=lambda v: json.loads(v.decode("utf-8")),
+        )
+        # Partition atamasının döngüden önce oturması için kısa ısındırma poll'u.
+        consumer.poll(timeout_ms=200)
+        return consumer
+
+    return _retry_connect(f"Kafka command consumer ({commands_topic})", factory)
+
+
+def connect_clickhouse(config: dict):
+    """system_latency kaydı için HTTP üzerinden clickhouse-connect istemcisi açar."""
+    ch = config["clickhouse"]
+    return _retry_connect(
+        f"ClickHouse ({ch['host']}:{ch['port']}/{ch['database']})",
+        lambda: clickhouse_connect.get_client(
+            host=ch["host"],
+            port=int(ch["port"]),
+            database=ch["database"],
+        ),
+    )
 
 
 def safe_set_program(tls_id: str, target_plan: str) -> None:
@@ -240,6 +296,102 @@ def collect_step_records(
     return records
 
 
+def poll_and_apply_commands(
+    consumer: KafkaConsumer,
+    ch_client: Any,
+    active_run_id: str,
+    junction_lookup: dict[str, dict],
+    applied_command_ids: set[str],
+    current_sim_s: float,
+) -> int:
+    """signal.commands topic'ini non-blocking okur, aktif run_id komutlarını uygular."""
+    polled = consumer.poll(timeout_ms=0)
+    if not polled:
+        return 0
+
+    applied_count = 0
+    latency_rows: list[list[Any]] = []
+
+    for records in polled.values():
+        for msg in records:
+            cmd = msg.value
+            if not isinstance(cmd, dict):
+                continue
+            if cmd.get("run_id") != active_run_id:
+                continue
+
+            command_id = str(cmd.get("command_id", ""))
+            if command_id and command_id in applied_command_ids:
+                continue
+
+            junction_id = str(cmd.get("junction_id", ""))
+            target_plan = str(cmd.get("target_plan", ""))
+            j_info = junction_lookup.get(junction_id)
+            if j_info is None:
+                print(
+                    f"  [UYARI] Bilinmeyen kavsak komutu yoksayildi: {junction_id}",
+                    file=sys.stderr,
+                    flush=True,
+                )
+                continue
+
+            allowed_plans = set(j_info["plans"].values())
+            if target_plan not in allowed_plans:
+                print(
+                    f"  [UYARI] Gecersiz plan komutu yoksayildi: "
+                    f"{junction_id} -> {target_plan}",
+                    file=sys.stderr,
+                    flush=True,
+                )
+                continue
+
+            tls_id = j_info["tls_id"]
+            safe_set_program(tls_id, target_plan)
+            applied_wall_ms = int(time.time() * 1000)
+            if command_id:
+                applied_command_ids.add(command_id)
+
+            source_max_wall_ms = int(cmd.get("source_max_wall_ms", applied_wall_ms))
+            decided_wall_ms = int(cmd.get("decided_wall_ms", applied_wall_ms))
+            cmd_sim_time_ms = int(cmd.get("sim_time_ms", int(round(current_sim_s * 1000))))
+            e2e_latency_ms = max(0, applied_wall_ms - source_max_wall_ms)
+
+            latency_rows.append([
+                command_id,
+                active_run_id,
+                junction_id,
+                target_plan,
+                cmd_sim_time_ms,
+                source_max_wall_ms,
+                decided_wall_ms,
+                applied_wall_ms,
+                e2e_latency_ms,
+            ])
+            applied_count += 1
+            print(
+                f"  [sim={current_sim_s:5.0f}s] KOMUT UYGULANDI: {junction_id} "
+                f"{cmd.get('from_plan', '?')} -> {target_plan} "
+                f"(e2e={e2e_latency_ms} ms, reason={cmd.get('reason', '')})",
+                flush=True,
+            )
+
+    if latency_rows and ch_client is not None:
+        try:
+            ch_client.insert(
+                "system_latency",
+                latency_rows,
+                column_names=SYSTEM_LATENCY_COLUMNS,
+            )
+        except Exception as exc:  # noqa: BLE001
+            print(
+                f"  [UYARI] system_latency yazilamadi: {exc.__class__.__name__}: {exc}",
+                file=sys.stderr,
+                flush=True,
+            )
+
+    return applied_count
+
+
 def main() -> None:
     args = parse_args()
     config, base_dir = load_config(args.config)
@@ -257,9 +409,16 @@ def main() -> None:
 
     raw_topic = config["kafka"]["topics"]["raw"]
     junctions = config["network"]["junctions"]
+    junction_lookup = {j["id"]: j for j in junctions}
     output_dir = Path(args.output_dir)
 
     producer = connect_producer(config)
+    cmd_consumer: KafkaConsumer | None = None
+    ch_client: Any = None
+    if args.mode == "adaptive":
+        cmd_consumer = connect_command_consumer(config)
+        ch_client = connect_clickhouse(config)
+
     sumo_cmd = build_sumo_command(
         config=config,
         base_dir=base_dir,
@@ -277,6 +436,8 @@ def main() -> None:
     )
 
     total_messages = 0
+    total_commands_applied = 0
+    applied_command_ids: set[str] = set()
     started_monotonic = time.monotonic()
     traci.start(sumo_cmd)
 
@@ -289,6 +450,17 @@ def main() -> None:
         # CONTRACT §8.1: Döngü getMinExpectedNumber() ile değil getTime() < 920 ile biter.
         step_index = 0
         while traci.simulation.getTime() < end_sim_s:
+            # Adaptive modda gelen komutları non-blocking dinle ve canlı uygula.
+            if cmd_consumer is not None:
+                total_commands_applied += poll_and_apply_commands(
+                    consumer=cmd_consumer,
+                    ch_client=ch_client,
+                    active_run_id=args.run_id,
+                    junction_lookup=junction_lookup,
+                    applied_command_ids=applied_command_ids,
+                    current_sim_s=traci.simulation.getTime(),
+                )
+
             traci.simulationStep()
             step_index += 1
 
@@ -313,7 +485,8 @@ def main() -> None:
                 elapsed = time.monotonic() - started_monotonic
                 print(
                     f"  sim={sim_time_s:5.0f}s/{end_sim_s}s | "
-                    f"gonderilen={total_messages} | gecen={elapsed:5.1f}s",
+                    f"gonderilen={total_messages} | komut={total_commands_applied} | "
+                    f"gecen={elapsed:5.1f}s",
                     flush=True,
                 )
 
@@ -328,12 +501,16 @@ def main() -> None:
     finally:
         traci.close()
         producer.close()
+        if cmd_consumer is not None:
+            cmd_consumer.close()
+        if ch_client is not None:
+            ch_client.close()
 
     total_elapsed = time.monotonic() - started_monotonic
     print(
         f"TraCI koprusu tamamlandi: run_id={args.run_id} "
-        f"mesaj={total_messages} sure={total_elapsed:.2f}s "
-        f"cikti={output_dir}",
+        f"mesaj={total_messages} uygulanan_komut={total_commands_applied} "
+        f"sure={total_elapsed:.2f}s cikti={output_dir}",
         flush=True,
     )
 

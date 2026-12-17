@@ -6,19 +6,20 @@ Bu dosya projenin o anki durumunu tek yerde toplar: nerede kaldık, en son ne
 yapıldı, sırada ne var. Paralel çalışırken ikimizin de aynı resme bakması
 için tutulur. Değişiklik yapan günceller ve koduyla aynı commit'te gönderir.
 
-**Son güncelleme:** 16 Aralık 2026
+**Son güncelleme:** 17 Aralık 2026
 
 ---
 
 ## 1. Tek cümleyle durum
 
-Altyapı, eşik tabanlı karar servisi, Grafana dashboard'u, **SUMO 3 kavşaklı
-gerçek koridor ağı**, **sinyal planları (`tls.add.xml`)**, **3 stokastik
-senaryo (`normal`, `surge`, `lane_drop`)** ve **`traci_bridge.py` Kafka
-producer kısmı** hazır — **Aşama 1 ve Aşama 2 iki taraf için de tamamlandı**.
-Taha'nın tarafı 3. aşamada da bitti. Mustafa'nın tarafında sırada **Aşama 3**
-(`spark/streaming_job.py` + `traci_bridge.py` komut dinleme ve gecikme kaydı)
-var; Aşama 3 bitince sistem uçtan uca kapalı döngüde çalışacak.
+**Aşama 1, 2 ve 3 iki taraf için de tamamlandı — sistem uçtan uca kapalı
+döngüde çalışıyor.** SUMO (TraCI) → Kafka (`traffic.raw`) → Spark Structured
+Streaming (`streaming_job.py`) → ClickHouse + Kafka (`traffic.metrics`) →
+Karar Servisi (`decision_service`) → Kafka (`signal.commands`) → SUMO canlı
+plan değişimi (`safe_set_program`) + `system_latency` hattı canlı Docker
+yığınında doğrulandı. Sırada **Aşama 4** (ortak kalibrasyon — demo verisinin
+temizlenmesi ve `[1, 2]` tohumlarıyla eşik/hysteresis ince ayarı) ve
+**Aşama 5** (18 deney, analiz ve rapor) var.
 
 ## 2. En son ne yapıldı
 
@@ -123,6 +124,36 @@ var; Aşama 3 bitince sistem uçtan uca kapalı döngüde çalışacak.
     testi geçti (`CONTRACT.md` §5 şeması, boş şeritte `mean_speed_mps: null`,
     `getLastStepOccupancy() * 100.0` ile `0.0–100.0` yüzde dönüşümü doğrulandı).
 
+- **17 Aralık — Aşama 3, Mustafa'nın parçası bitti (kapalı döngü tamamlandı).**
+  - `spark/streaming_job.py`: `apache/spark:3.5.1` (Python 3.8.10 uyumlu) için
+    tam analiz akışı yazıldı. `startingOffsets=earliest` ile `traffic.raw`
+    okur, `run_id` filtresini `withWatermark`'tan önce uygular, 10 sn
+    `sim_time_ms` penceresi + 5 sn watermark + 1 sn trigger ile `CONTRACT.md`
+    §4 metriklerini (`COUNT(DISTINCT)` olmadan) hesaplar; `foreachBatch`
+    içinde `clickhouse-connect` ile `junction_metrics` tablosuna ve Spark'ın
+    yerleşik Kafka sink'iyle `traffic.metrics` topic'ine yazar.
+    `writeStream.start()` hemen ardından `batch_id = -1` hazır sinyali yazar,
+    `query.lastProgress` döngüsüyle `spark_system_metrics` tablosunu doldurur
+    ve tüm kavşaklar 900.000 ms ufkuna ulaşınca temiz kapanır.
+  - `sumo/traci_bridge.py`: `--mode adaptive` iken `signal.commands` topic'ini
+    simülasyon döngüsünde non-blocking `poll(timeout_ms=0)` ile dinleyip
+    yalnızca aktif `run_id` komutlarını `safe_set_program()` ile canlı uygular
+    ve uçtan uca gecikmeyi (`applied_wall_ms - source_max_wall_ms`) ClickHouse
+    `system_latency` tablosuna yazar. `--mode fixed` iken consumer ve
+    ClickHouse istemcisi açılmaz.
+  - **Canlı Docker kapalı döngü doğrulaması geçti** (`surge/adaptive`, tohum
+    `1`, 240 sn ufuk + 20 sn flush @ 4x hız):
+    - `batch_id = -1` hazır sinyali 7.2 sn içinde görüldü.
+    - `junction_metrics`: 72/72 (%100) pencere tamlığı, ortalama işleme
+      gecikmesi 3207.7 ms, `active_plan` içinde `fixed → plan_1` dönüşü
+      doğrulandı.
+    - `signal_decisions` & `system_latency`: `J2` için üretilen `plan_1`
+      kararı 289 ms sonra TraCI'de canlı uygulandı (`e2e_latency_ms = 3250 ms`).
+    - `spark_system_metrics`: hazır sinyali + 60 aktif batch, ortalama
+      162.48 kayıt/sn; 4 tablonun da MATERIALIZED `event_time` sütunu dolu.
+    - Tüm kavşaklar hedef ufka ulaşınca Spark kendi kendine `rc=0` kapandı.
+    - Test verileri, checkpoint ve geçici çıktı sonrasında temizlendi.
+
 ## 3. Proje ne yapacak (özet)
 
 Birbirine bağlı üç sinyalize kavşak SUMO'da simüle edilir. Araç ve kavşak
@@ -171,10 +202,11 @@ YazLab1-Proje2/
 │   │   ├── surge.rou.xml      Çift dalgalı ani talep artışı senaryosu
 │   │   ├── lane_drop.rou.xml  Şerit daralması trafik talebi
 │   │   └── lane_drop.add.xml  120-540 sn sağ şerit kapatma (closingLaneReroute)
-│   └── traci_bridge.py        TraCI döngüsü + Kafka traffic.raw producer
+│   └── traci_bridge.py        TraCI döngüsü, traffic.raw producer, komut uygulama + system_latency
 ├── docker-compose.yml         tum yigin (kafka, clickhouse, grafana, spark, karar servisi)
 ├── spark/
-│   └── spark_skeleton.py      Asama 1 kanit testi iskeleti
+│   ├── spark_skeleton.py      Asama 1 kanit testi iskeleti
+│   └── streaming_job.py       10 sn pencere analizi + ClickHouse/Kafka yazimi + hazir sinyali
 ├── decision_service/
 │   ├── rules.py               esik kurallari, hysteresis, plan secimi
 │   ├── main.py                Kafka + ClickHouse baglantilari
@@ -216,8 +248,8 @@ Kesin liste `CONTRACT.md` dosyasında. Özet:
 | `sumo/network/map.net.xml` | Mustafa | netconvert çıktısı, üç kavşaklı ağ ✔ |
 | `sumo/network/tls.add.xml` | Mustafa | fixed / plan_1 / plan_2 sinyal planları ✔ |
 | `sumo/scenarios/*.rou.xml` | Mustafa | normal, surge, lane_drop (+ `lane_drop.add.xml`) ✔ |
-| `sumo/traci_bridge.py` | Mustafa | TraCI döngüsü, Kafka yazma ✔ (komut uygulama Aşama 3) |
-| `spark/streaming_job.py` | Mustafa | pencere tabanlı gösterge hesabı |
+| `sumo/traci_bridge.py` | Mustafa | TraCI döngüsü, Kafka yazma, komut uygulama + gecikme ✔ |
+| `spark/streaming_job.py` | Mustafa | pencere tabanlı gösterge hesabı ✔ |
 | `config.yaml` kavşak/şerit bölümü | Mustafa | gerçek ID'ler ✔ |
 | `docker-compose.yml` | Taha | tüm yığın |
 | `infra/clickhouse/init.sql` | Taha | 4 tablo, tek şema kaynağı |
@@ -254,17 +286,17 @@ Kesin liste `CONTRACT.md` dosyasında. Özet:
 
 ## 5. Sırada ne var
 
-1. **Aşama 3 — `spark/streaming_job.py`:** `--run-id`, temiz checkpoint,
-   `withWatermark` öncesi `run_id` filtresi, `batch_id = -1` hazır sinyali,
-   10 sn pencere + 5 sn watermark + 1 sn trigger ile ClickHouse
-   `junction_metrics` + Kafka `traffic.metrics` yazımı ve `query.lastProgress`
-   ile `spark_system_metrics` kaydı + 900.000 ms temiz kapanış.
-2. **Aşama 3 — `sumo/traci_bridge.py` komut dinleme ve gecikme kaydı:**
-   `signal.commands` non-blocking `poll(timeout_ms=0)`, aktif `run_id`
-   kontrolü, `safe_set_program()` uygulaması ve ClickHouse `system_latency`
-   yazımı.
-3. **Aşama 4 — Kapalı döngü entegrasyon & kalibrasyon:** Demo verisinin
-   temizlenmesi ve `[1, 2]` tohumlarıyla eşik/hysteresis doğrulaması.
+1. **Aşama 4 — Demo verisi temizliği ve ortak kapalı döngü testi:**
+   `python infra/grafana/seed_demo_data.py --temizle` ile demo koşularını
+   temizlemek, tam 900 sn'lik `fixed` ve `adaptive` koşularını Grafana
+   üzerinde canlı doğrulamak.
+2. **Aşama 4 — Kalibrasyon (`[1, 2]` tohumları):** Yalnızca `[1, 2]`
+   kalibrasyon tohumlarıyla `normal`, `surge`, `lane_drop` eşik/hysteresis
+   davranışını doğrulamak ve bir tohumda hysteresis kapalı ek kıyas koşusu
+   alarak salınım farkını ölçmek.
+3. **Aşama 5 — 18 Deney, Analiz ve Rapor (Taha + Mustafa):** Taha'nın
+   `experiments/run_experiments.py` ve `analyze_results.py` script'leriyle
+   `[101, 102, 103]` tohumlarında 18 final koşusunu almak ve raporu tamamlamak.
 
 ## 6. Riskler ve açık konular
 
