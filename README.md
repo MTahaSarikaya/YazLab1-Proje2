@@ -3,10 +3,10 @@
 SUMO, Kafka ve Spark Structured Streaming ile gerçek zamanlı veri akışı üzerinden
 çalışan eşik tabanlı adaptif trafik sinyal kontrol sistemi.
 
-> **Durum:** Geliştirme sürüyor. Altyapı (Kafka, ClickHouse, Grafana, Spark)
-> ve eşik tabanlı karar servisi çalışır durumda. SUMO yol ağı, senaryolar ve
-> Spark akış işi henüz yazılmadı; bu yüzden sistem şu an uçtan uca değil,
-> parça parça çalıştırılabiliyor.
+> **Durum:** Sistem uçtan uca kapalı döngüde çalışıyor. SUMO'dan çıkan veri
+> Kafka ve Spark üzerinden karar servisine ulaşıyor, üretilen sinyal planı
+> komutu TraCI ile simülasyona geri uygulanıyor. Kalibrasyon koşuları
+> alındı; sırada final deney serisi, analiz ve rapor var.
 
 Kocaeli Üniversitesi, Teknoloji Fakültesi, Bilişim Sistemleri Mühendisliği
 Yazılım Geliştirme Laboratuvarı I — 2026/27 Güz, 2. Proje
@@ -136,9 +136,10 @@ Servislerin adresleri yerel çalıştırma için ortam değişkenleriyle ezilebi
 
 ### Karar servisini tek başına denemek
 
-SUMO ağı ve Spark işi henüz yazılmadığı için karar servisi sahte pencere
-verisiyle test edilebiliyor. Üreteç `traffic.metrics` topic'ine
-`CONTRACT.md` §5 şemasında mesaj basar:
+Karar servisi, SUMO ve Spark çalıştırmadan da tek başına denenebilir.
+Üreteç `traffic.metrics` topic'ine `CONTRACT.md` §5 şemasında mesaj basar;
+eşik kurallarını istenen deseni vererek sınamak simülasyon kurmaktan çok
+daha hızlı:
 
 ```bash
 python decision_service/fake_producer.py --scenario surge --junctions J1,J2,J3
@@ -151,6 +152,28 @@ ile sabit zamanlı koşu taklit edilir; o modda komut üretilmemelidir.
 
 Kararlar `docker compose logs -f decision_service` çıktısında ve
 `traffic_db.signal_decisions` tablosunda görünür.
+
+### Tek bir kapalı döngü koşusu
+
+Her koşuda Spark önce başlar ve hazır sinyalini (`batch_id = -1`) yazar;
+SUMO ancak o sinyal görüldükten sonra başlatılır, yoksa simülasyonun ilk
+saniyeleri Spark dinlemeye başlamadan akar ve o pencereler kaybolur.
+
+```bash
+docker compose exec -d spark /usr/local/bin/run_spark.sh \
+  --config /app/config.yaml --run-id <run_id> \
+  --checkpoint-dir /tmp/spark_checkpoints/<run_id>
+```
+
+```bash
+docker compose run --rm sumo python /app/sumo/traci_bridge.py \
+  --config /app/config.yaml --scenario surge --mode adaptive \
+  --seed 1 --run-id <run_id> --output-dir /app/experiments/outputs/<run_id>
+```
+
+`--mode fixed` sabit zamanlı karşılaştırma tabanını koşar; o modda karar
+servisi komut üretmez ve TraCI komut dinlemez. Koşu bitince `tripinfo.xml`
+ve `summary.xml` çıktı klasörüne, göstergeler ise ClickHouse'a yazılır.
 
 ### Dashboard
 

@@ -59,6 +59,37 @@ services:
       start_period: 20s
 
   # -------------------------------------------------------------------
+  # Kafka topic'lerini oluşturan tek seferlik servis
+  #
+  # Spark her koşuda SUMO'dan ÖNCE başlar (batch_id = -1 handshake'i bunu
+  # gerektiriyor). Temiz bir makinede traffic.raw henüz yoktur, çünkü onu
+  # ilk kez producer oluşturur. Spark olmayan bir topic'e abone olduğunda
+  # sorgu "UnknownTopicOrPartitionException" ile düşüyor ve koşu çöküyor.
+  # Bu servis, topic'lerin yığın ayağa kalkarken var olmasını garanti eder;
+  # böylece sıfırdan kurulan bir sistemde ilk koşu da çalışır.
+  # -------------------------------------------------------------------
+  kafka-init:
+    image: apache/kafka:3.7.1
+    container_name: atc-kafka-init
+    depends_on:
+      kafka:
+        condition: service_healthy
+    # Tek seferlik iş: topic'leri açar ve çıkar. Yeniden başlatılmaz.
+    restart: "no"
+    command:
+      - bash
+      - -c
+      - |
+        set -e
+        for topic in traffic.raw traffic.metrics signal.commands; do
+          /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 \
+            --create --if-not-exists --topic "$$topic" \
+            --partitions 1 --replication-factor 1
+        done
+        echo '--- mevcut topicler ---'
+        /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --list
+
+  # -------------------------------------------------------------------
   # ClickHouse — init.sql ilk açılışta otomatik çalışır
   #
   # Veri adlandırılmış volume'de tutuluyor, bind mount değil: Windows'ta
@@ -134,6 +165,9 @@ services:
         condition: service_healthy
       clickhouse:
         condition: service_healthy
+      # Topic'ler açılmadan abone olursa sorgu düşer (yukarıdaki nota bak).
+      kafka-init:
+        condition: service_completed_successfully
 
   # -------------------------------------------------------------------
   # Karar servisi — Spark'tan ayrı süreç (puanlanan gereksinim)

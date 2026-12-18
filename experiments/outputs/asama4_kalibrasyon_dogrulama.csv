@@ -1,0 +1,9 @@
+# Aşama 4 kalibrasyon doğrulama koşuları — tohum 1, 920 sn, speed_factor 4.0
+# Değerlendirme ufku 900 sn; arrival < 0 veya > 900 olan araçlar bitmeyen sayılır
+# ve tamamlanan ortalamalarına dahil edilmez (CONTRACT.md §8.2).
+# Kaynak: experiments/outputs/<run_id>/tripinfo.xml ve traffic_db tabloları.
+# Ham çıktılar yerelde kalır; final 18 koşunun çıktıları ayrıca saklanacaktır.
+senaryo,mod,tamamlanan,bitmeyen,ort_bekleme_s,ort_seyahat_s,ort_time_loss_s,ort_kuyruk,pencere_tamlik_pct,plan_degisimi,uygulanan_komut,ort_e2e_ms,ortanca_isleme_ms,p90_isleme_ms
+lane_drop,fixed,602,47,67.94,197.86,117.51,16.94,100.0,0,0,,5138,8965
+surge,fixed,896,2,42.75,146.40,72.03,14.14,100.0,0,0,,18292,243569
+surge,adaptive,898,0,33.63,133.66,59.24,11.09,100.0,16,16,4348,3657,6996

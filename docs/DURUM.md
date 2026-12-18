@@ -12,7 +12,8 @@ için tutulur. Değişiklik yapan günceller ve koduyla aynı commit'te gönderi
 
 ## 1. Tek cümleyle durum
 
-**Aşama 1, 2, 3 ve Aşama 4 kalibrasyon doğrulaması tamamlandı.** Kapalı
+**Aşama 1, 2, 3 ve 4 tamamlandı; kalibrasyon sonuçları bağımsız olarak
+doğrulandı.** Kapalı
 döngü yığını yalnızca kalibrasyon tohumu `1` ile `normal`, `surge`,
 `lane_drop` (`fixed` vs `adaptive`) ve hysteresis-kapalı salınım kıyasında
 sınandı; mevcut `config.yaml` eşikleri değişiklik gerektirmeden donduruldu
@@ -182,6 +183,37 @@ rapor ve temiz makine testi var.
     ile `batch_id = 0` süresi ihmal edilebilir düzeyde kaldı; yine de 18
     koşuluk final serisi için `experiments/run_experiments.py` tarafında
     takip edilebilir.
+
+- **18 Aralık — Aşama 4 bağımsız doğrulama ve altyapı düzeltmesi (Taha).**
+  - **Düzeltildi — topic yokken Spark çöküyordu.** Spark her koşuda SUMO'dan
+    önce başlar; temiz bir makinede `traffic.raw` henüz olmadığı için sorgu
+    `UnknownTopicOrPartitionException` ile düşüyor ve koşu çöküyordu. Hata
+    iki kez yaşandı ve birebir tekrar edildi. `docker-compose.yml`'ye
+    `kafka-init` servisi eklendi: Kafka sağlıklı olunca üç topic'i açıp
+    çıkar, Spark ve karar servisi onun başarıyla bitmesini bekler.
+    Doğrulama: topic'ler silinip yığın kaldırıldı, hiç producer yokken
+    Spark başlatıldı — süreç ayakta kaldı, hata yok, boş topic'te batch 0
+    ve 1 işlendi.
+  - **Kalibrasyon sonuçları bağımsız olarak tekrar üretildi** (tohum 1,
+    920 sn, `speed_factor=4.0`; özet `experiments/outputs/asama4_kalibrasyon_dogrulama.csv`):
+
+  | Koşu | Tamamlanan (Bitmeyen) | Bekleme | Seyahat | Ort. kuyruk | Tamlık |
+  | --- | --- | --- | --- | --- | --- |
+  | `lane_drop` / `fixed` | 602 (47) | 67.94 sn | 197.86 sn | 16.94 | 270/270 |
+  | `surge` / `fixed` | 896 (2) | 42.75 sn | 146.40 sn | 14.14 | 270/270 |
+  | `surge` / `adaptive` | 898 (0) | 33.63 sn (−%21.3) | 133.66 sn (−%8.7) | 11.09 | 270/270 |
+
+  - **Sabit zamanlı koşular birebir tekrar üretildi** — tamamlanan araç,
+    bekleme ve seyahat süreleri virgülden sonraki ikinci haneye kadar aynı
+    çıktı. Beklenen davranış: `fixed` modda kontrol döngüsü devrede
+    olmadığı için sonuç yalnızca tohuma bağlı.
+  - **Adaptif koşu birebir tekrarlanmıyor, yaklaşık tekrarlanıyor:**
+    bekleme −%21.3 (önceki ölçüm −%23.4), plan değişimi 16 (önceki 17).
+    Sebebi yapısal: adaptif sonuç komutun SUMO'ya NE ZAMAN ulaştığına
+    bağlı, o da Kafka/Spark gecikmesine bağlı ve makineden makineye,
+    koşudan koşuya değişiyor. **Bu yüzden tek bir adaptif koşunun sayısı
+    kesin değer gibi sunulmamalı;** üç tohumun ortalaması bu yüzden var.
+    Raporun tartışma bölümünde açıkça yazılacak.
 
 ## 3. Proje ne yapacak (özet)
 
@@ -364,6 +396,50 @@ Kesin liste `CONTRACT.md` dosyasında. Özet:
   "henüz uygulanmadı" ifadesi artık doğru değil; altyapı ayakta ve
   `docker compose up` çalışıyor. Bir sonraki commit'te düzeltilecek.
 
+### Aşama 5 otomasyonuna girecek gereksinimler
+
+18 final koşusunu alacak `run_experiments.py` ve `analyze_results.py`
+script'leri yazılırken karşılanacak, doğrulama sırasında ortaya çıkmış
+somut gereksinimler:
+
+1. **Spark çıktısı koşu başına saklanmalı.** `docker compose exec -d`
+   çıktıyı yutuyor; bu yüzden ilk iki başarısız koşunun sebebi ancak log
+   dosyaya yönlendirilince görülebildi. Her koşunun Spark çıktısı
+   `experiments/outputs/<run_id>/spark.log` içine yazılacak.
+2. **Kafka topic'leri koşu başına sıfırlanacak** (madde 4'ün gereği).
+3. **Deney çıktıları saklanacak ve özetleri commit'lenecek.** Kalibrasyon
+   sayıları bir kez silindiği için doğrulanamaz hale gelmişti; final
+   serinin `tripinfo.xml`, `summary.xml`, `run_manifest.json` ve analiz
+   tabloları yerinde kalacak.
+4. **Üretilen karar ile uygulanan komut ayrı sayılacak.** Simülasyonun son
+   saniyelerinde üretilen bir karar TraCI'ye yetişemeyebiliyor; ölçüldü,
+   bir koşuda 7 karardan 6'sı uygulandı. `plan_switch_count` yalnızca
+   `signal_decisions`'tan sayılırsa gerçekte uygulanandan fazla raporlar.
+5. **İşleme gecikmesi koşu başına kontrol edilecek.** Üç doğrulama
+   koşusunun ikisinde ortanca işleme gecikmesi 3.7–5.1 sn iken
+   `surge`/`fixed` koşusunda ortanca 18.3 sn, p90 243 sn'ye çıktı. Sabit
+   modda bu sonucu etkilemiyor (kontrol döngüsü devrede değil) ama aynı
+   gecikme bir adaptif koşuda yaşansa kararlar dakikalarca geç ulaşır ve o
+   koşu çöpe gider. Her koşunun gecikme dağılımı kaydedilecek ve eşiği
+   aşan koşu işaretlenip tekrarlanacak.
+
+### Rapora girecek gözlemler
+
+- **Eşiklerin ikisi pratikte tetiklenmiyor.** Pencere düzeyinde ölçülen
+  bekleme 6–9 sn ve doluluk %16–22 iken eşikler 25 sn ve %55. `enter_rule`
+  `any` olmasına rağmen kararı fiilen yalnızca kuyruk uzunluğu veriyor.
+  Hata değil ama "üç göstergeye bakıyoruz" demek yanıltıcı olur; tartışma
+  bölümünde dürüstçe yazılacak.
+- **Adaptif koşular birebir tekrarlanamaz.** Sabit zamanlı koşular tohuma
+  bağlı olduğu için birebir aynı çıkıyor; adaptif koşular komutun varış
+  zamanına bağlı olduğu için koşudan koşuya küçük farklar gösteriyor
+  (bekleme −%21.3 ile −%23.4 arasında). Üç tohum ortalaması bu yüzden
+  gerekli.
+- **`spark_system_metrics.batch_duration_ms` her satırda 0.** İzleme
+  döngüsünün okuduğu anahtar adı yanlış görünüyor; `input_rows` ve
+  `processed_rows_per_sec` doğru çalışıyor. Rapora giren bir sütun değil
+  ama düzeltilmeli.
+
 ## 7. İş ayrımı
 
 Ekip **2 kişi**: Muhammed Taha Sarıkaya (241307012) ve Mustafa Altay
@@ -449,15 +525,30 @@ ilgili aşamada hatırlanacak:
    bozabilir.** Bağlantılı üç kavşakta çevrimi sabit tutup yalnızca yeşil
    dağılımını değiştirmek daha güvenli; `setProgram` geçiş kontrolünü de
    basitleştirir. (Aşama 2)
-3. **`avg_queue_length = SUM(halting_count) / 10` örnek kaybına kırılgan.**
+3. **KAPANDI — `avg_queue_length` formülü olduğu gibi bırakıldı.** Formül
+   pencere başına tam 10 örnek varsayıyor ve örnek kaybına kırılgan; ancak
+   üç doğrulama koşusunda da pencere tamlığı %100 çıktı, yani kayıp
+   yaşanmıyor. Formülü şimdi değiştirmek dondurulmuş eşikleri ve alınmış
+   kalibrasyonu geçersiz kılardı. Karar: değiştirilmiyor, gerekçesi burada
+   kayıtlı. (Özgün not: SUM(halting_count) / 10 örnek kaybına kırılgan.)
    Pencere eksik dolarsa kuyruk olduğundan küçük görünür ve eşik tam
    tetiklemesi gereken anda tetiklenmez. `AVG(halting_count) × şerit_sayısı`
    daha dayanıklı. (Aşama 3)
-4. **`startingOffsets=earliest` 18 koşu boyunca birikiyor.** Her koşu önceki
+4. **KAPANDI — `earliest` kalıyor, topic koşu başına sıfırlanacak.**
+   Ölçüldü: topic'te 113.400 eski kayıt varken batch 0 bunları 6031
+   kayıt/sn ile taradı, yaklaşık 19 saniye. `latest`'e geçmek maliyeti
+   sıfırlardı ama veri kaybı riski getirir — Spark'ın tüketici konumu ilk
+   batch'te belirlenir, oysa hazır sinyali `start()` hemen sonrasında
+   yazılıyor; arada SUMO veri basmaya başlarsa o pencereler kalıcı olarak
+   kaybolur. `earliest` veri kaybedemez. Maliyet, `run_experiments.py`
+   koşu başına topic'i silip yeniden oluşturarak sıfırlanacak.
+   (Özgün not: her koşu önceki
    tüm koşuların mesajlarını tarıyor. `batch_id = -1` handshake'i zaten
    yazıldığı için `latest` güvenli hale geliyor; alternatif olarak kısa
    retention veya koşu başına ayrı topic. (Aşama 5 öncesi)
-5. **Demo verisi ClickHouse'ta duruyor.** `seed_demo_data.py` ile üretilen
+5. **KAPANDI — demo verisi silindi (18 Aralık).** Dört tablo da sıfır
+   satır; 18 final koşusu için ortam temiz.
+   (Özgün not: demo verisi ClickHouse'ta duruyor.) `seed_demo_data.py` ile üretilen
    `demo_` önekli iki koşu dashboard'u doğrulamak için bırakıldı. Koşu
    bazlı tutulduğu için gerçek sonuçlara karışmıyor ve `analyze_results.py`
    zaten yalnızca `run_manifest.json`'daki koşuları işliyor. Yine de
@@ -465,6 +556,12 @@ ilgili aşamada hatırlanacak:
    önce koşu seçicisi temiz olmalı ve rapora yanlışlıkla demo verisinden
    alınmış bir grafik girmemeli.
    Komut: `python infra/grafana/seed_demo_data.py --temizle` (Aşama 4)
-6. **`--time-to-teleport -1` kilitlenme riski.** Işınlanma kapalıyken ağ tam
+6. **KAPANDI — kilitlenme yok, ölçüldü.** `lane_drop` / `fixed` koşusunda
+   ağın boşalması izlendi: tepe 233 araç, talep 720'de kesildikten sonra
+   yolda kalan araç 207 → 145 → 47 diye düzenli azaldı ve 919. saniyede
+   duran araç sayısı sıfıra indi. Ağ tıkanmıyor, boşalıyor; 47 bitmeyen
+   araç kilitlenmeden değil, 900 sn ufkunda hâlâ yolda olmaktan
+   kaynaklanıyor. `sumo-gui` ile gözle bakmak yerine sayıyla kapatıldı.
+   (Özgün not: `--time-to-teleport -1` kilitlenme riski.) Işınlanma kapalıyken ağ tam
    tıkanırsa bir daha açılmaz ve o koşu çöpe gider. Kalibrasyonda en yoğun
    senaryo bir kez `sumo-gui` ile gözle izlenmeli. (Aşama 4)
