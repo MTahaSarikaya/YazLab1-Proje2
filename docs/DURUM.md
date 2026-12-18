@@ -12,14 +12,14 @@ için tutulur. Değişiklik yapan günceller ve koduyla aynı commit'te gönderi
 
 ## 1. Tek cümleyle durum
 
-**Aşama 1, 2 ve 3 iki taraf için de tamamlandı — sistem uçtan uca kapalı
-döngüde çalışıyor.** SUMO (TraCI) → Kafka (`traffic.raw`) → Spark Structured
-Streaming (`streaming_job.py`) → ClickHouse + Kafka (`traffic.metrics`) →
-Karar Servisi (`decision_service`) → Kafka (`signal.commands`) → SUMO canlı
-plan değişimi (`safe_set_program`) + `system_latency` hattı canlı Docker
-yığınında doğrulandı. Sırada **Aşama 4** (ortak kalibrasyon — demo verisinin
-temizlenmesi ve `[1, 2]` tohumlarıyla eşik/hysteresis ince ayarı) ve
-**Aşama 5** (18 deney, analiz ve rapor) var.
+**Aşama 1, 2, 3 ve Aşama 4 kalibrasyon doğrulaması tamamlandı.** Kapalı
+döngü yığını yalnızca kalibrasyon tohumu `1` ile `normal`, `surge`,
+`lane_drop` (`fixed` vs `adaptive`) ve hysteresis-kapalı salınım kıyasında
+sınandı; mevcut `config.yaml` eşikleri değişiklik gerektirmeden donduruldu
+ve demo/test verileri ClickHouse'tan temizlendi. Sırada **Aşama 5**: Taha'nın
+`experiments/run_experiments.py` ve `analyze_results.py` script'leriyle hiç
+dokunulmamış `[101, 102, 103]` tohumlarında 18 final koşusunu alması, ortak
+rapor ve temiz makine testi var.
 
 ## 2. En son ne yapıldı
 
@@ -154,6 +154,35 @@ temizlenmesi ve `[1, 2]` tohumlarıyla eşik/hysteresis ince ayarı) ve
     - Tüm kavşaklar hedef ufka ulaşınca Spark kendi kendine `rc=0` kapandı.
     - Test verileri, checkpoint ve geçici çıktı sonrasında temizlendi.
 
+- **17 Aralık — Aşama 4 kalibrasyon doğrulaması ve hysteresis kıyası (Mustafa).**
+  - `python infra/grafana/seed_demo_data.py --temizle` ile demo verileri ve
+    önceki geçici test kayıtları ClickHouse'tan temizlendi.
+  - Yalnızca kalibrasyon tohumu `1` ile (final `[101, 102, 103]` tohumlarına
+    dokunulmadan) tam 900 sn ufkunda (`--end 920`, `speed_factor=4.0`) 7
+    kapalı döngü koşusu alındı; 7/7 koşuda **270/270 (%100)** pencere tamlığı
+    ve temiz Spark kapanışı sağlandı:
+
+  | Senaryo (tohum 1) | Mod | Tamamlanan (Bitmeyen) | Ort. Bekleme | Ort. Seyahat | Ort. Kuyruk | Plan Değişimi | Ort. e2e |
+  | --- | --- | --- | --- | --- | --- | --- | --- |
+  | `normal` | `fixed` | 535 (0) | 16.11 sn | 105.58 sn | 3.12 | 0 | — |
+  | `normal` | `adaptive` | 535 (0) | 16.11 sn (%0.0) | 105.58 sn (%0.0) | 3.12 (%0.0) | 0 | — |
+  | `surge` | `fixed` | 896 (2) | 42.75 sn | 146.40 sn | 14.14 | 0 | — |
+  | `surge` | `adaptive` | 898 (0) | 32.75 sn (-%23.4) | 132.53 sn (-%9.5) | 10.80 (-%23.6) | 17 | 4102 ms |
+  | `lane_drop` | `fixed` | 602 (47) | 67.94 sn | 197.86 sn | 16.94 | 0 | — |
+  | `lane_drop` | `adaptive` | 644 (5) | 46.86 sn (-%31.0) | 178.76 sn (-%9.7) | 11.13 (-%34.3) | 14 | 3768 ms |
+  | `surge` (hysteresis kapalı) | `adaptive` | 894 (4) | 39.02 sn (-%8.7) | 143.86 sn (-%1.7) | 12.94 (-%8.5) | **58** | 4034 ms |
+
+  - **Karar:** Mevcut `config.yaml` eşik ve hysteresis ayarları `normal`'de
+    sıfır gereksiz müdahale, `surge` ve `lane_drop`'ta güçlü iyileşme ve
+    hysteresis-kapalı kıyasa göre **-%70.7 daha az salınım (58 → 17)**
+    sağladığı için değişiklik yapılmadan donduruldu.
+  - Geçici kalibrasyon kayıtları ClickHouse'tan temizlendi (4 tablo da 0
+    satır, final 18 deney için temiz ortam hazır).
+  - Gözlem (`DURUM.md` teknik not #4): 7 ardışık koşuda `startingOffsets=earliest`
+    ile `batch_id = 0` süresi ihmal edilebilir düzeyde kaldı; yine de 18
+    koşuluk final serisi için `experiments/run_experiments.py` tarafında
+    takip edilebilir.
+
 ## 3. Proje ne yapacak (özet)
 
 Birbirine bağlı üç sinyalize kavşak SUMO'da simüle edilir. Araç ve kavşak
@@ -286,17 +315,16 @@ Kesin liste `CONTRACT.md` dosyasında. Özet:
 
 ## 5. Sırada ne var
 
-1. **Aşama 4 — Demo verisi temizliği ve ortak kapalı döngü testi:**
-   `python infra/grafana/seed_demo_data.py --temizle` ile demo koşularını
-   temizlemek, tam 900 sn'lik `fixed` ve `adaptive` koşularını Grafana
-   üzerinde canlı doğrulamak.
-2. **Aşama 4 — Kalibrasyon (`[1, 2]` tohumları):** Yalnızca `[1, 2]`
-   kalibrasyon tohumlarıyla `normal`, `surge`, `lane_drop` eşik/hysteresis
-   davranışını doğrulamak ve bir tohumda hysteresis kapalı ek kıyas koşusu
-   alarak salınım farkını ölçmek.
-3. **Aşama 5 — 18 Deney, Analiz ve Rapor (Taha + Mustafa):** Taha'nın
-   `experiments/run_experiments.py` ve `analyze_results.py` script'leriyle
-   `[101, 102, 103]` tohumlarında 18 final koşusunu almak ve raporu tamamlamak.
+1. **Aşama 5 — Deney otomasyonu ve analiz (Taha):**
+   `experiments/run_experiments.py` ve `experiments/analyze_results.py`
+   script'lerinin yazılması, `README.md` güncelliğinin düzeltilmesi.
+2. **Aşama 5 — 18 Final Deney Koşusu (Taha):** Hiç dokunulmamış
+   `[101, 102, 103]` tohumlarıyla 3 senaryo × 2 mod × 3 tohum = 18 koşunun
+   tek makinede alınması (`experiments/outputs/run_manifest.json`) ve
+   karşılaştırma tablo/grafiklerinin üretilmesi.
+3. **Aşama 5 — Rapor & Temiz Makine Testi (Mustafa + Taha):** Kendi rapor
+   bölümlerinin yazılıp tek dilden geçirilmesi ve farklı bir bilgisayarda
+   sıfırdan `docker compose up -d --build` doğrulaması.
 
 ## 6. Riskler ve açık konular
 
