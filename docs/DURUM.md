@@ -215,6 +215,27 @@ rapor ve temiz makine testi var.
     kesin değer gibi sunulmamalı;** üç tohumun ortalaması bu yüzden var.
     Raporun tartışma bölümünde açıkça yazılacak.
 
+- **19 Aralık — Aşama 5 otomasyonu (Taha).** `experiments/run_experiments.py`
+  ve `experiments/analyze_results.py` yazıldı, `experiments/requirements.txt`
+  ile host bağımlılıkları sabitlendi.
+  - Otomasyon koşu başına: topic sıfırlama, Spark başlatma ve logunu
+    koşunun klasörüne alma, hazır sinyalini bekleme, SUMO, Spark'ın temiz
+    kapanışı, sağlık göstergeleri. Geçerli koşular manifest'e yazılıyor.
+  - Kısa duman testleriyle doğrulandı: 45/45 pencere, Spark temiz kapanış,
+    "tüm koşular temiz" çıktısı. Duman testi gerçek koşunun şeklini
+    taklit ediyor (ufkun ötesine flush payı), yoksa son pencere hiç
+    kapanmıyor ve test boş yere hata veriyordu.
+  - **Düzeltildi — `batch_duration_ms` her satırda 0 kalıyordu.** Süre
+    `lastProgress` sözlüğünde `batchDuration` değil `durationMs`
+    altındaki `triggerExecution` alanında geliyor. Düzeltme sonrası
+    sütun doldu (14260, 8934, 9032 ms).
+  - Analiz yazılırken üç hata bulunup giderildi: boş kümede ClickHouse
+    `avg()` NaN döndürdüğü için sabit zamanlı koşularda analiz çöküyordu;
+    akış boşluğu `lagInFrame` ilk satırda 0 döndürdüğü için epoch damgası
+    olarak hesaplanıyordu; tamlık ve throughput koşunun gerçek ufku yerine
+    her zaman 900 sn varsayılarak ölçülüyordu (ufuk artık manifest'e
+    yazılıyor).
+
 ## 3. Proje ne yapacak (özet)
 
 Birbirine bağlı üç sinyalize kavşak SUMO'da simüle edilir. Araç ve kavşak
@@ -347,9 +368,8 @@ Kesin liste `CONTRACT.md` dosyasında. Özet:
 
 ## 5. Sırada ne var
 
-1. **Aşama 5 — Deney otomasyonu ve analiz (Taha):**
-   `experiments/run_experiments.py` ve `experiments/analyze_results.py`
-   script'lerinin yazılması, `README.md` güncelliğinin düzeltilmesi.
+1. ~~Aşama 5 — Deney otomasyonu ve analiz (Taha)~~ **tamamlandı
+   (19 Aralık).**
 2. **Aşama 5 — 18 Final Deney Koşusu (Taha):** Hiç dokunulmamış
    `[101, 102, 103]` tohumlarıyla 3 senaryo × 2 mod × 3 tohum = 18 koşunun
    tek makinede alınması (`experiments/outputs/run_manifest.json`) ve
@@ -396,11 +416,10 @@ Kesin liste `CONTRACT.md` dosyasında. Özet:
   "henüz uygulanmadı" ifadesi artık doğru değil; altyapı ayakta ve
   `docker compose up` çalışıyor. Bir sonraki commit'te düzeltilecek.
 
-### Aşama 5 otomasyonuna girecek gereksinimler
+### Aşama 5 otomasyonu gereksinimleri — KARŞILANDI (19 Aralık)
 
-18 final koşusunu alacak `run_experiments.py` ve `analyze_results.py`
-script'leri yazılırken karşılanacak, doğrulama sırasında ortaya çıkmış
-somut gereksinimler:
+Doğrulama sırasında ortaya çıkan beş gereksinim de script'lerde
+uygulandı:
 
 1. **Spark çıktısı koşu başına saklanmalı.** `docker compose exec -d`
    çıktıyı yutuyor; bu yüzden ilk iki başarısız koşunun sebebi ancak log

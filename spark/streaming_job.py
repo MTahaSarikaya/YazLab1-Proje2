@@ -302,7 +302,14 @@ def record_progress_if_new(
 
     input_rows = int(progress.get("numInputRows") or 0)
     processed_rps = safe_float(progress.get("processedRowsPerSecond"), 0.0)
-    batch_duration_ms = int(progress.get("batchDuration") or 0)
+    # lastProgress sözlüğünde "batchDuration" anahtarı bulunmuyor; süre
+    # durationMs altındaki triggerExecution alanında geliyor. Eski okuma
+    # yüzünden batch_duration_ms sütunu her satırda 0 kalıyordu.
+    # İki anahtar da denenip ilk bulunan kullanılıyor.
+    duration = progress.get("batchDuration")
+    if duration is None:
+        duration = (progress.get("durationMs") or {}).get("triggerExecution")
+    batch_duration_ms = int(duration or 0)
 
     write_spark_system_metric(
         client=monitor_client,

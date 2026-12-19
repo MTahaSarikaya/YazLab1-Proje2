@@ -175,6 +175,41 @@ docker compose run --rm sumo python /app/sumo/traci_bridge.py \
 servisi komut üretmez ve TraCI komut dinlemez. Koşu bitince `tripinfo.xml`
 ve `summary.xml` çıktı klasörüne, göstergeler ise ClickHouse'a yazılır.
 
+### Deney serisi
+
+Host tarafındaki bağımlılıklar bir kez kurulur:
+
+```bash
+python -m pip install -r experiments/requirements.txt
+```
+
+18 final koşusu (3 senaryo × 2 mod × 3 tohum) tek komutla alınır. Script
+koşu başına Kafka topic'lerini sıfırlar, Spark'ı başlatıp hazır sinyalini
+bekler, SUMO'yu koşturur, Spark'ın temiz kapanmasını bekler ve koşunun
+sağlık göstergelerini kaydeder:
+
+```bash
+python experiments/run_experiments.py
+```
+
+Otomasyonu tam seriyi başlatmadan sınamak için kısa koşular:
+
+```bash
+python experiments/run_experiments.py --quick --scenarios surge --seeds 101
+```
+
+Geçerli koşular `experiments/outputs/run_manifest.json` dosyasına yazılır.
+Analiz yalnızca o listedeki koşuları işler; elle alınmış deneme koşuları
+sonuçlara karışmaz:
+
+```bash
+python experiments/analyze_results.py
+```
+
+Çıktılar `experiments/outputs/analysis/` altına düşer: koşu bazında ve
+senaryo bazında CSV tabloları, sabit-adaptif karşılaştırma tablosu, yüzde
+değişim grafiği ve kuyruk zaman serisi.
+
 ### Dashboard
 
 Grafana `http://localhost:3000` adresinde açılır; dashboard provisioning ile
