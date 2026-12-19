@@ -1,0 +1,19 @@
+﻿senaryo,metrik,birim,sabit,adaptif,degisim_pct,iyilesme
+lane_drop,Ortalama bekleme süresi,sn,62.44,47.4,-24.1,True
+lane_drop,Ortalama kuyruk uzunluğu,araç,17.75,12.43,-30.0,True
+lane_drop,Ortalama seyahat süresi,sn,188.26,178.21,-5.3,True
+lane_drop,Throughput,araç/sa,2452.0,2720.0,10.9,True
+lane_drop,Ortalama hız,m/sn,5.29,5.95,12.5,True
+lane_drop,Duruş sayısı,adet/araç,3.58,3.75,4.8,False
+normal,Ortalama bekleme süresi,sn,17.65,17.65,0.0,False
+normal,Ortalama kuyruk uzunluğu,araç,3.47,3.47,0.0,False
+normal,Ortalama seyahat süresi,sn,107.48,107.48,0.0,False
+normal,Throughput,araç/sa,2165.33,2165.33,0.0,False
+normal,Ortalama hız,m/sn,8.74,8.74,0.0,True
+normal,Duruş sayısı,adet/araç,1.06,1.06,0.0,False
+surge,Ortalama bekleme süresi,sn,55.76,42.38,-24.0,True
+surge,Ortalama kuyruk uzunluğu,araç,18.4,13.45,-26.9,True
+surge,Ortalama seyahat süresi,sn,166.2,151.46,-8.9,True
+surge,Throughput,araç/sa,3329.33,3408.0,2.4,True
+surge,Ortalama hız,m/sn,6.07,6.75,11.4,True
+surge,Duruş sayısı,adet/araç,3.07,2.83,-8.0,True

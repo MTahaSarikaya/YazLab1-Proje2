@@ -6,21 +6,18 @@ Bu dosya projenin o anki durumunu tek yerde toplar: nerede kaldık, en son ne
 yapıldı, sırada ne var. Paralel çalışırken ikimizin de aynı resme bakması
 için tutulur. Değişiklik yapan günceller ve koduyla aynı commit'te gönderir.
 
-**Son güncelleme:** 17 Aralık 2026
+**Son güncelleme:** 19 Aralık 2026
 
 ---
 
 ## 1. Tek cümleyle durum
 
-**Aşama 1, 2, 3 ve 4 tamamlandı; kalibrasyon sonuçları bağımsız olarak
-doğrulandı.** Kapalı
-döngü yığını yalnızca kalibrasyon tohumu `1` ile `normal`, `surge`,
-`lane_drop` (`fixed` vs `adaptive`) ve hysteresis-kapalı salınım kıyasında
-sınandı; mevcut `config.yaml` eşikleri değişiklik gerektirmeden donduruldu
-ve demo/test verileri ClickHouse'tan temizlendi. Sırada **Aşama 5**: Taha'nın
-`experiments/run_experiments.py` ve `analyze_results.py` script'leriyle hiç
-dokunulmamış `[101, 102, 103]` tohumlarında 18 final koşusunu alması, ortak
-rapor ve temiz makine testi var.
+**Aşama 1-4 tamamlandı; Aşama 5'in deney tarafı da bitti.** 18 final
+koşusunun tamamı (`normal`, `surge`, `lane_drop` × `fixed`, `adaptive` ×
+tohum `101`, `102`, `103`) tek makinede temiz alındı, analiz tabloları ve
+grafikleri üretildi. Adaptif kontrol yüklü senaryolarda ortalama bekleme
+süresini `surge`'de **-%24.0**, `lane_drop`'ta **-%24.1** düşürdü. Geriye
+**ortak rapor** ve **temiz makine testi** kaldı.
 
 ## 2. En son ne yapıldı
 
@@ -236,6 +233,42 @@ rapor ve temiz makine testi var.
     her zaman 900 sn varsayılarak ölçülüyordu (ufuk artık manifest'e
     yazılıyor).
 
+- **19 Aralık — 18 final deney koşusu (Taha).** `[101, 102, 103]`
+  tohumlarıyla 3 senaryo × 2 mod × 3 tohum = 18 koşu, 85 dakikada tek
+  makinede alındı. **18/18 koşu temiz**: her koşuda pencere tamlığı
+  270/270 (%100), üretilen her karar TraCI tarafında uygulandı (düşen
+  komut yok), hiçbir koşu `[SUPHELI]` işaretlenmedi. Çıktılar
+  `experiments/outputs/run_manifest.json` ve
+  `experiments/outputs/analysis/` altında.
+
+  Senaryo ortalamaları (üç tohumun ortalaması, `fixed` → `adaptive`):
+
+  | Metrik | `normal` | `surge` | `lane_drop` |
+  | --- | --- | --- | --- |
+  | Bekleme süresi | 17.65 → 17.65 sn (%0) | 55.76 → 42.38 sn (**-%24.0**) | 62.44 → 47.40 sn (**-%24.1**) |
+  | Kuyruk uzunluğu | 3.47 → 3.47 (%0) | 18.40 → 13.45 (-%26.9) | 17.75 → 12.43 (-%30.0) |
+  | Seyahat süresi | 107.5 → 107.5 sn (%0) | 166.2 → 151.5 sn (-%8.9) | 188.3 → 178.2 sn (-%5.3) |
+  | Throughput | 2165 → 2165 araç/sa (%0) | 3329 → 3408 (+%2.4) | 2452 → 2720 (+%10.9) |
+  | Ortalama hız | 8.74 → 8.74 m/sn (%0) | 6.07 → 6.75 (+%11.4) | 5.29 → 5.95 (+%12.5) |
+
+  - **`normal` senaryosunda hiçbir koşuda karar üretilmedi.** Eşikler hiç
+    aşılmadı, adaptif mod temel planla çalıştı ve sonuç sabit plandan
+    birebir aynı çıktı. Hata değil, kontrol grubu: sistem yük olmadığında
+    müdahale etmiyor. Raporda bu şekilde, "3 senaryonun 3'ünde de iyileşme"
+    demeden yazılacak.
+  - **En güçlü tek sayı `lane_drop`'ta ufukta kalan araç sayısı:** sabit
+    modda 75 / 99 / 95 araç bitiremezken adaptif modda 0 / 38 / 30. Adaptif
+    kontrol kuyruğu boşaltmakla kalmıyor, tıkanmayı da büyük ölçüde
+    çözüyor.
+  - **Üç tohum birbiriyle tutarlı.** Bekleme iyileşmesi `surge`'de tohum
+    bazında -%23.1 / -%29.8 / -%20.5, `lane_drop`'ta -%23.0 / -%24.2 /
+    -%25.1. 18 Aralık'ta tespit edilen adaptif koşular arası yapısal
+    değişkenlik bu aralıkta kaldı; üç tohum ortalaması almak doğru karardı.
+  - **Gecikme sağlıklı:** uçtan uca komut gecikmesi ortanca 4032-4393 ms,
+    Spark işleme süresi 3871-5578 ms, akış hızı 94-117 kayıt/sn. Önceki
+    seride bir koşuda görülen p90 243 sn'lik patlama bu seride hiç
+    tekrarlamadı; en kötü p90 10.9 sn (`surge_adaptive_101`).
+
 ## 3. Proje ne yapacak (özet)
 
 Birbirine bağlı üç sinyalize kavşak SUMO'da simüle edilir. Araç ve kavşak
@@ -370,25 +403,30 @@ Kesin liste `CONTRACT.md` dosyasında. Özet:
 
 1. ~~Aşama 5 — Deney otomasyonu ve analiz (Taha)~~ **tamamlandı
    (19 Aralık).**
-2. **Aşama 5 — 18 Final Deney Koşusu (Taha):** Hiç dokunulmamış
-   `[101, 102, 103]` tohumlarıyla 3 senaryo × 2 mod × 3 tohum = 18 koşunun
-   tek makinede alınması (`experiments/outputs/run_manifest.json`) ve
-   karşılaştırma tablo/grafiklerinin üretilmesi.
-3. **Aşama 5 — Rapor & Temiz Makine Testi (Mustafa + Taha):** Kendi rapor
-   bölümlerinin yazılıp tek dilden geçirilmesi ve farklı bir bilgisayarda
-   sıfırdan `docker compose up -d --build` doğrulaması.
+2. ~~Aşama 5 — 18 Final Deney Koşusu (Taha)~~ **tamamlandı (19 Aralık).**
+3. **Aşama 5 — Rapor (Mustafa + Taha):** Kendi rapor bölümlerinin yazılıp
+   tek dilden geçirilmesi. Sayılar hazır: tablolar
+   `experiments/outputs/analysis/` altında, tartışılacak üç nokta yukarıdaki
+   19 Aralık kaydında (normal senaryoda sıfır müdahale, eşiklerin pratikte
+   tek metrikle tetiklenmesi, adaptif koşuların birebir tekrarlanmaması).
+4. **Aşama 5 — Temiz Makine Testi (Mustafa + Taha):** Farklı bir
+   bilgisayarda sıfırdan `docker compose up -d --build` doğrulaması.
+5. **Mimari ve veri akışı şemaları (Mustafa):** `docs/diagrams/` hâlâ boş.
 
 ## 6. Riskler ve açık konular
 
-- **Kapalı döngü gecikmesi — en büyük teknik risk.** Spark Structured
-  Streaming micro-batch çalışır, yani kararın SUMO'ya dönmesi saniyeler alır.
-  Simülasyon adım uzunluğu bu gecikmeye göre ayarlanmazsa plan değişiklikleri
-  geç gelir ve adaptif kontrol sabit zamanlıdan **kötü** çıkabilir. Henüz
-  ölçüm yapılmadı.
-- **Eşik ayarı raporun olup olmayacağını belirliyor.** Sınırlar çok düşük
-  olursa plan sürekli değişir; çok yüksek olursa hiç tetiklenmez, adaptif ile
-  sabit aynı sonucu verir ve raporda gösterecek iyileşme kalmaz. Sona bu iş
-  için zaman ayırın.
+- ~~**Kapalı döngü gecikmesi — en büyük teknik risk.**~~ **Kapandı
+  (19 Aralık).** 18 koşuda uçtan uca komut gecikmesi ortanca 4032-4393 ms
+  ölçüldü ve adaptif kontrol yüklü senaryolarda sabit zamanlıdan belirgin
+  biçimde iyi çıktı. Gecikme hâlâ saniyeler mertebesinde; raporda
+  `speed_factor=4.0` ile çalışıldığı ve gerçek zamanlı bir kavşakta bu
+  gecikmenin dört katı etki yapacağı belirtilmeli.
+- ~~**Eşik ayarı raporun olup olmayacağını belirliyor.**~~ **Kapandı
+  (18-19 Aralık).** Eşikler kalibrasyonla donduruldu ve final seride
+  `surge` / `lane_drop`'ta -%24 iyileşme verdi. Kalan dürüstlük notu:
+  pencere düzeyinde ölçülen bekleme 6-9 sn ve doluluk %16-22 iken eşikler
+  25 sn ve %55; yani üç metrikli eşik kümesi **pratikte yalnızca kuyruk
+  uzunluğuyla tetikleniyor.** Raporun tartışma bölümünde yazılacak.
 - **Kaynak tüketimi.** Spark + Kafka + ClickHouse + SUMO aynı anda çalışacak.
   Ekibin makinelerinde test edilmedi.
 - **Hocaya sorulacak: puanlama kırılımı** dokümanda verilmemiş.
