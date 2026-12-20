@@ -297,6 +297,60 @@ makine testi** ve raporun IEEE şablonuna dökülmesi kaldı.
     sıra diyagramında katılımcı adları tırnaklarıyla birlikte basıldığı
     için ikisi de düzeltilip yeniden üretildi.
 
+- **20 Aralık — Temiz makine testi, tam (Taha).** Proje dokümanı §9 teslim
+  edilen çalışmanın başka bir bilgisayarda yeniden çalıştırılabilmesini
+  istiyor. İlk denemede klon, `docker-compose.yml` proje adını ve
+  `container_name` değerlerini sabitlediği için mevcut konteynerleri
+  devralmıştı; ClickHouse de var olan volume'ü kullandığından `init.sql`'in
+  sıfırdan şema kurması sınanmamıştı. Test, bu boşluk kapatılarak
+  tekrarlandı.
+  - **Yöntem:** Asıl yığın `docker compose down` ile **kaldırıldı**
+    (volume'ler korundu), depo temiz bir dizine klonlandı ve klon
+    `COMPOSE_PROJECT_NAME=temizmakine` ile ayrı bir proje olarak
+    çalıştırıldı. Böylece `temizmakine_*` adında **yepyeni volume'ler**
+    oluştu ve sabit `container_name` çakışması ortadan kalktı.
+  - **İmajlar sıfırdan kuruldu:** `docker compose build --no-cache --pull`
+    üç imajı da (sumo, spark, decision_service) hatasız üretti. Katman
+    önbelleği kullanılmadı, taban imajlar yeniden çekildi.
+  - **Host bağımlılıkları sıfırdan kuruldu:** Yeni bir sanal ortamda
+    `pip install -r experiments/requirements.txt` temiz geçti
+    (clickhouse-connect 1.13.0, pandas 2.2.3, matplotlib 3.9.2,
+    numpy 2.4.6, PyYAML 6.0.4).
+  - **Şema sıfırdan kuruldu:** Boş volume üzerinde `init.sql` dört MergeTree
+    tablosunu oluşturdu, dördü de boş başladı ve dördünde de
+    `event_time DateTime64(3) MATERIALIZED` sütunu yerindeydi. Önceki
+    testte sınanamayan kısım buydu.
+  - **Kafka:** `kafka-init` üç topic'i (`traffic.raw`, `traffic.metrics`,
+    `signal.commands`) oluşturdu.
+  - **Grafana:** `grafana-clickhouse-datasource` 4.26.0 kuruldu, veri
+    kaynağı provisioning'den `readOnly` olarak geldi, sağlık kontrolü
+    "Data source is working" döndü, dashboard 12 paneliyle ve `run_id`
+    değişkeniyle içe aktarma gerekmeden yüklendi.
+  - **Gerçek kapalı döngü koşusu:** `surge` / `adaptive` / tohum `101`,
+    tam uzunlukta. 270/270 pencere (%100), **13 karar üretildi ve 13'ü de
+    uygulandı**, uçtan uca gecikme ortanca 3414 ms (p90 4273 ms).
+    Döngünün kapandığı veriden doğrulandı: uygulanan planlar sonraki
+    pencerelerde `plan_1` 82, `plan_2` 67 kez `active_plan` olarak geri
+    göründü.
+  - **Analiz hattı:** `analyze_results.py` temiz ortamda çalıştı ve beş
+    çıktıyı üretti.
+  - **Bulgu — duman testi komut yolunu sınamıyor.** `--quick` modu 150
+    saniye sürüyor; 3 ardışık pencere + 90 sn minimum plan tutma şartı bu
+    sürede dolmadığı için koşu 45/45 pencereyle temiz bitiyor ama **0 karar**
+    üretiyor. Yani duman testi akışı doğruluyor, kontrol yolunu değil. Komut
+    yolunu sınamak için tam uzunlukta koşu gerekiyor.
+  - **Yan doğrulama:** Aynı yapılandırmada bu koşu 13 karar üretti; final
+    serisinde aynı senaryo/tohum 15 üretmişti. Fark, raporun VIII-C
+    bölümünde anlatılan yapısal tekrarlanmazlığı bağımsız olarak
+    doğruluyor.
+  - **Geri alma:** Test yığını `down -v` ile volume'leriyle birlikte
+    silindi, asıl yığın geri kaldırıldı ve verinin bozulmadığı doğrulandı:
+    4860 pencere / 18 koşu / 92 komut.
+  - **Kalan çekince:** Test aynı fiziksel makinede, aynı Docker Desktop ve
+    aynı işletim sistemi üzerinde yapıldı. Farklı mimari veya farklı Docker
+    sürümü hâlâ sınanmadı; Mustafa'nın makinesinde bir kez çalıştırmak
+    yine de iyi olur.
+
 ## 3. Proje ne yapacak (özet)
 
 Birbirine bağlı üç sinyalize kavşak SUMO'da simüle edilir. Araç ve kavşak
@@ -437,10 +491,10 @@ Kesin liste `CONTRACT.md` dosyasında. Özet:
 4. ~~Mimari ve veri akışı şemaları~~ **tamamlandı (20 Aralık).**
    `docs/diagrams/` altında üç Mermaid kaynağı ve `img/` altında
    üretilmiş PNG/SVG'ler.
-5. **Temiz Makine Testi (Mustafa + Taha):** Farklı bir bilgisayarda
-   sıfırdan `git clone` + `docker compose up -d --build` doğrulaması.
-   Proje dokümanı §9 bunu açıkça istiyor: "teslim edilen çalışma başka bir
-   bilgisayarda yeniden çalıştırılabilir olmalıdır."
+5. ~~Temiz Makine Testi~~ **tamamlandı (20 Aralık).** Sıfır volume,
+   `--no-cache --pull` imaj kurulumu, sıfırdan şema, provisioning ve tam
+   uzunlukta kapalı döngü koşusu doğrulandı (yukarıdaki 20 Aralık kaydı).
+   Kalan çekince: farklı bir fiziksel makine hâlâ denenmedi.
 6. **Raporun IEEE şablonuna dökülmesi:** `docs/rapor.md` içerik kaynağıdır;
    teslim için iki sütunlu IEEE düzeninde bir belgeye aktarılacak.
 
