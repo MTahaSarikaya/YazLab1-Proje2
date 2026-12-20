@@ -378,6 +378,30 @@ dosyasının yüklenmesi) ve **sunum hazırlığı** kaldı.
     40 dosya, 382 KB, 8832 satır; depodaki 13 Python dosyasının tamamı
     içeride, dosya ayracı sayısı içindekiler listesiyle tutuyor.
 
+- **20 Aralık — Başka makinede sıfırdan doğrulama (Mustafa).** Depo,
+  eski container ve volume'ler `docker compose down -v` ile tamamen
+  temizlendikten sonra ayrı bir geçici dizine GitHub'dan sıfırdan klonlandı
+  (`0c8dbd7`) ve ikinci fiziksel makinede (Windows AMD64, Docker Desktop
+  29.10.2) baştan sona çalıştırıldı:
+  - `docker compose up -d --build` ile 5 servisin tamamı (`kafka`,
+    `clickhouse`, `grafana`, `spark`, `decision_service`) ve `kafka-init`
+    (`Exited (0)`) tek komutla hatasız ayağa kalktı.
+  - ClickHouse boş volume üzerinde `init.sql`'den 4 MergeTree tablosunu ve
+    `MATERIALIZED event_time` sütunlarını sıfırdan oluşturdu.
+  - `http://localhost:3000` adresinde Grafana 11.2.0, ClickHouse veri
+    kaynağı (`Data source is working`, `readOnly`) ve 12 panelli `Adaptif
+    Trafik Sinyal Kontrolü` dashboard'u (`run_id` değişkeniyle) içe aktarma
+    istemeden hazır geldi.
+  - Temiz sanal ortamda `pip install -r experiments/requirements.txt`
+    sorunsuz kuruldu; `python experiments/run_experiments.py --scenarios
+    surge --modes adaptive --seeds 101` tam koşusu sıfır hatayla geçti:
+    hazır sinyali 9 sn, **270/270 (%100.0)** pencere tamlığı, **14/14**
+    karar üretilip uygulandı (`fixed`: 130, `plan_1`: 81, `plan_2`: 59
+    pencere), işleme gecikmesi ortanca **3533 ms** (p90 **3739 ms**), uçtan
+    uca gecikme ortanca **3750 ms** (p90 **4249 ms**, max **4251 ms**).
+  - Test sonrası geçici klon ve test volume'leri silindi; asıl repodaki
+    18 koşuluk `run_manifest.json` ve analiz çıktıları korundu.
+
 ## 3. Proje ne yapacak (özet)
 
 Birbirine bağlı üç sinyalize kavşak SUMO'da simüle edilir. Araç ve kavşak
@@ -520,8 +544,10 @@ Kesin liste `CONTRACT.md` dosyasında. Özet:
    üretilmiş PNG/SVG'ler.
 5. ~~Temiz Makine Testi~~ **tamamlandı (20 Aralık).** Sıfır volume,
    `--no-cache --pull` imaj kurulumu, sıfırdan şema, provisioning ve tam
-   uzunlukta kapalı döngü koşusu doğrulandı (yukarıdaki 20 Aralık kaydı).
-   Kalan çekince: farklı bir fiziksel makine hâlâ denenmedi.
+   uzunlukta kapalı döngü koşusu Taha'nın makinesinde, ardından farklı
+   fiziksel makinede de (Mustafa — sıfırdan `git clone` + `docker compose
+   up -d --build` + `surge/adaptive/101` tam koşusu, 270/270 pencere, 14/14
+   komut) teyit edildi.
 6. ~~Raporun IEEE şablonuna dökülmesi~~ **tamamlandı (20 Aralık).**
    `docs/rapor.pdf`, `python docs/build_rapor.py` ile üretiliyor.
 7. **Teslim (25 Aralık 17:00): Grup numarası 7.** Dosyalar
@@ -547,12 +573,12 @@ Kesin liste `CONTRACT.md` dosyasında. Özet:
   pencere düzeyinde ölçülen bekleme 6-9 sn ve doluluk %16-22 iken eşikler
   25 sn ve %55; yani üç metrikli eşik kümesi **pratikte yalnızca kuyruk
   uzunluğuyla tetikleniyor.** Raporun tartışma bölümünde yazılacak.
-- ~~**Kaynak tüketimi.**~~ **Büyük ölçüde kapandı (19-20 Aralık).** Spark +
+- ~~**Kaynak tüketimi.**~~ **Kapandı (19-20 Aralık).** Spark +
   Kafka + ClickHouse + Grafana + SUMO aynı anda Taha'nın makinesinde 18
-  koşuluk seri boyunca (85 dakika kesintisiz) ve ayrıca sıfırdan kurulan
-  temiz bir yığında sorunsuz çalıştı. Pencere tamlığı her koşuda %100 kaldı,
-  yani kaynak sıkışması veri kaybına yol açmadı. Mustafa'nın makinesinde
-  hâlâ denenmedi.
+  koşuluk seri boyunca (85 dakika kesintisiz) ve ayrıca Mustafa'nın
+  makinesinde sıfırdan klonlanan temiz yığında sorunsuz çalıştı. Pencere
+  tamlığı her iki makinede de %100 kaldı, yani kaynak sıkışması veri
+  kaybına yol açmadı.
 - **Puanlama kırılımı dokümanda yok — açık kalıyor.** 1. projede 100 puanın
   sekiz kaleme dağılımı yazılıydı; bu dokümanda yok (20 Aralık'ta PDF
   yeniden okunarak doğrulandı). Artık iş bittiği için zaman bütçesi
