@@ -547,12 +547,17 @@ Kesin liste `CONTRACT.md` dosyasında. Özet:
   pencere düzeyinde ölçülen bekleme 6-9 sn ve doluluk %16-22 iken eşikler
   25 sn ve %55; yani üç metrikli eşik kümesi **pratikte yalnızca kuyruk
   uzunluğuyla tetikleniyor.** Raporun tartışma bölümünde yazılacak.
-- **Kaynak tüketimi.** Spark + Kafka + ClickHouse + SUMO aynı anda çalışacak.
-  Ekibin makinelerinde test edilmedi.
-- **Hocaya sorulacak: puanlama kırılımı** dokümanda verilmemiş.
-  1. projede 100 puanın sekiz kaleme dağılımı yazılıydı, bu dokümanda yok.
-  Hangi bölümün (dashboard, deney tasarımı, tek komutla ayağa kalkma) ne
-  kadar ağırlık taşıdığı bilinmeden zaman bütçesi körlemesine kuruluyor.
+- ~~**Kaynak tüketimi.**~~ **Büyük ölçüde kapandı (19-20 Aralık).** Spark +
+  Kafka + ClickHouse + Grafana + SUMO aynı anda Taha'nın makinesinde 18
+  koşuluk seri boyunca (85 dakika kesintisiz) ve ayrıca sıfırdan kurulan
+  temiz bir yığında sorunsuz çalıştı. Pencere tamlığı her koşuda %100 kaldı,
+  yani kaynak sıkışması veri kaybına yol açmadı. Mustafa'nın makinesinde
+  hâlâ denenmedi.
+- **Puanlama kırılımı dokümanda yok — açık kalıyor.** 1. projede 100 puanın
+  sekiz kaleme dağılımı yazılıydı; bu dokümanda yok (20 Aralık'ta PDF
+  yeniden okunarak doğrulandı). Artık iş bittiği için zaman bütçesi
+  açısından önemi kalmadı; yalnızca sunumda neye ağırlık verileceğini
+  bilmediğimiz anlamına geliyor.
 - **Doğrulandı — `eclipse-sumo` tek başına yetmiyor.** `pip install
   eclipse-sumo==1.20.0` kurulumundan sonra `sumo --version` 1.20.0 veriyor
   ama `import traci` ve `import sumolib` **ModuleNotFoundError** atıyor.
@@ -569,10 +574,9 @@ Kesin liste `CONTRACT.md` dosyasında. Özet:
   (`lane_drop.add.xml` + `config.yaml` → `scenario_additionals`) ve #2 (3 plan
   için ortak 60 sn çevrim + `safe_set_program()`) Aşama 2'de uygulandı.
 
-- **README güncelliğini yitirdi.** Dosyanın başındaki "Durum: Kurulum
-  aşaması, henüz çalışan bir servis yok" notu ve "Çalıştırma" bölümündeki
-  "henüz uygulanmadı" ifadesi artık doğru değil; altyapı ayakta ve
-  `docker compose up` çalışıyor. Bir sonraki commit'te düzeltilecek.
+- ~~**README güncelliğini yitirdi.**~~ **Kapandı (19-20 Aralık).** Durum
+  bloğu, senaryo tablosu, sonuç özeti, şema ve rapor bağlantıları ile dizin
+  yapısı güncellendi.
 
 ### Aşama 5 otomasyonu gereksinimleri — KARŞILANDI (19 Aralık)
 
@@ -612,10 +616,10 @@ uygulandı:
   zamanına bağlı olduğu için koşudan koşuya küçük farklar gösteriyor
   (bekleme −%21.3 ile −%23.4 arasında). Üç tohum ortalaması bu yüzden
   gerekli.
-- **`spark_system_metrics.batch_duration_ms` her satırda 0.** İzleme
-  döngüsünün okuduğu anahtar adı yanlış görünüyor; `input_rows` ve
-  `processed_rows_per_sec` doğru çalışıyor. Rapora giren bir sütun değil
-  ama düzeltilmeli.
+- ~~**`spark_system_metrics.batch_duration_ms` her satırda 0.**~~
+  **Kapandı (19 Aralık).** Süre `lastProgress` sözlüğünde `batchDuration`
+  değil, `durationMs` altındaki `triggerExecution` alanında geliyormuş.
+  Düzeltme sonrası sütun doldu.
 
 ## 7. İş ayrımı
 
