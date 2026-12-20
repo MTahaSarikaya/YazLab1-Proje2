@@ -3,10 +3,11 @@
 SUMO, Kafka ve Spark Structured Streaming ile gerçek zamanlı veri akışı üzerinden
 çalışan eşik tabanlı adaptif trafik sinyal kontrol sistemi.
 
-> **Durum:** Sistem uçtan uca kapalı döngüde çalışıyor. SUMO'dan çıkan veri
-> Kafka ve Spark üzerinden karar servisine ulaşıyor, üretilen sinyal planı
-> komutu TraCI ile simülasyona geri uygulanıyor. Kalibrasyon koşuları
-> alındı; sırada final deney serisi, analiz ve rapor var.
+> **Durum:** Sistem uçtan uca kapalı döngüde çalışıyor ve 18 koşuluk final
+> deney serisi tamamlandı. Adaptif kontrol, ani talep artışında ortalama
+> bekleme süresini %24.0, şerit kapasitesi kaybında %24.1 azalttı. Sonuç
+> tabloları ve grafikleri `experiments/outputs/analysis/`, final raporu
+> [`docs/rapor.md`](docs/rapor.md) altında.
 
 Kocaeli Üniversitesi, Teknoloji Fakültesi, Bilişim Sistemleri Mühendisliği
 Yazılım Geliştirme Laboratuvarı I — 2026/27 Güz, 2. Proje
@@ -42,6 +43,10 @@ SUMO (TraCI)  ──►  Python producer  ──►  Kafka  ──►  Spark Str
                                                               ▼
                                             SUMO sinyal planı değişikliği (TraCI)
 ```
+
+Ayrıntılı mimari, veri akışı ve karar mekanizması şemaları
+[`docs/diagrams/`](docs/diagrams/) altındadır (Mermaid kaynağı + üretilmiş
+PNG/SVG).
 
 Tasarım kuralı: **analiz ve kontrol katmanları ayrıdır.** Spark yalnızca
 gösterge üretir, sinyal planını değiştirmez. Plan değişikliği kararını ve
@@ -81,7 +86,10 @@ experiments/
   run_experiments.py  18 koşuyu otomatik çalıştırır
   analyze_results.py  Sonuç tabloları ve grafikler
   outputs/            Koşu çıktıları ve run_manifest.json
-docs/                 Rapor, mimari çizimleri, karar notları
+docs/
+  rapor.md            Final raporu
+  DURUM.md            Projenin güncel durumu ve karar notları
+  diagrams/           Mermaid kaynakları ve üretilmiş görseller
 ```
 
 Dosya adları ve servisler arası arayüzler `CONTRACT.md` dosyasında
@@ -93,14 +101,15 @@ dondurulmuştur. Bir alan adı veya formül değişecekse önce orada değişir.
 çalıştırılır. Karşılaştırmanın adil olması için rota dosyaları, simülasyon
 süresi ve başlangıç koşulları iki yaklaşımda aynı tutulur.
 
-| # | Senaryo | Açıklama |
-| --- | --- | --- |
-| 1 | Normal trafik | Referans talep seviyesi |
-| 2 | Ani talep artışı | _yön belirlenecek_ |
-| 3 | Kapasite kaybı | _belirlenecek_ |
+| # | Senaryo | Dosya | Açıklama |
+| --- | --- | --- | --- |
+| 1 | Normal trafik | `normal.rou.xml` | Referans talep seviyesi |
+| 2 | Ani talep artışı | `surge.rou.xml` | Çift dalgalı: önce ana yolda, sonra yan yolda zirve |
+| 3 | Kapasite kaybı | `lane_drop.rou.xml` + `lane_drop.add.xml` | 120.–540. sn arası sağ şerit kapalı |
 
-Her senaryo en az üç farklı rastgele tohumla çalıştırılır, sonuçlar ortalama
-üzerinden raporlanır.
+Her senaryo üç farklı rastgele tohumla (`101`, `102`, `103`) çalıştırılır,
+sonuçlar ortalama üzerinden raporlanır. Kalibrasyonda kullanılan tohumlar
+(`1`, `2`) değerlendirme tohumlarından ayrıktır.
 
 ## Değerlendirme metrikleri
 
@@ -109,6 +118,25 @@ Her senaryo en az üç farklı rastgele tohumla çalıştırılır, sonuçlar or
 - **Sistem:** uçtan uca gecikme (SUMO → karar uygulaması), işlenen kayıt/saniye,
   veri akışının sürekliliği
 - **Karşılaştırma:** sabit zamanlı ve adaptif kontrol arasındaki yüzde değişim
+
+## Sonuçlar
+
+18 koşu (3 senaryo × 2 mod × 3 tohum), üç tohumun ortalaması:
+
+| Metrik | `normal` | `surge` | `lane_drop` |
+| --- | --- | --- | --- |
+| Bekleme süresi | %0 | **−%24.0** | **−%24.1** |
+| Kuyruk uzunluğu | %0 | −%26.9 | −%30.0 |
+| Seyahat süresi | %0 | −%8.9 | −%5.3 |
+| Throughput | %0 | +%2.4 | +%10.9 |
+| Ortalama hız | %0 | +%11.4 | +%12.5 |
+
+`normal` senaryoda hiçbir eşik aşılmadığı için karar üretilmemiş, adaptif
+sonuç sabit planla birebir aynı çıkmıştır — sistem yük olmadığında müdahale
+etmez. Ayrıntılar ve tartışma için [`docs/rapor.md`](docs/rapor.md).
+
+Uçtan uca komut gecikmesi: ortanca 4248 ms (p90 4753 ms). Bu sürenin
+%90.5'i analiz penceresinden, %7.3'ü komut iletimi ve uygulanmasından gelir.
 
 ## Çalıştırma
 

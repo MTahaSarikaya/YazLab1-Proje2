@@ -6,18 +6,18 @@ Bu dosya projenin o anki durumunu tek yerde toplar: nerede kaldık, en son ne
 yapıldı, sırada ne var. Paralel çalışırken ikimizin de aynı resme bakması
 için tutulur. Değişiklik yapan günceller ve koduyla aynı commit'te gönderir.
 
-**Son güncelleme:** 19 Aralık 2026
+**Son güncelleme:** 20 Aralık 2026
 
 ---
 
 ## 1. Tek cümleyle durum
 
-**Aşama 1-4 tamamlandı; Aşama 5'in deney tarafı da bitti.** 18 final
-koşusunun tamamı (`normal`, `surge`, `lane_drop` × `fixed`, `adaptive` ×
-tohum `101`, `102`, `103`) tek makinede temiz alındı, analiz tabloları ve
-grafikleri üretildi. Adaptif kontrol yüklü senaryolarda ortalama bekleme
-süresini `surge`'de **-%24.0**, `lane_drop`'ta **-%24.1** düşürdü. Geriye
-**ortak rapor** ve **temiz makine testi** kaldı.
+**Aşama 1-5 tamamlandı; rapor ve şemalar yazıldı.** 18 final koşusu temiz
+alındı, analiz üretildi, üç Mermaid şeması (mimari, veri akışı, karar
+mekanizması) çizildi ve `docs/rapor.md` IEEE bölüm düzeninde yazıldı.
+Adaptif kontrol yüklü senaryolarda ortalama bekleme süresini `surge`'de
+**-%24.0**, `lane_drop`'ta **-%24.1** düşürdü. Geriye yalnızca **temiz
+makine testi** ve raporun IEEE şablonuna dökülmesi kaldı.
 
 ## 2. En son ne yapıldı
 
@@ -269,6 +269,34 @@ süresini `surge`'de **-%24.0**, `lane_drop`'ta **-%24.1** düşürdü. Geriye
     seride bir koşuda görülen p90 243 sn'lik patlama bu seride hiç
     tekrarlamadı; en kötü p90 10.9 sn (`surge_adaptive_101`).
 
+- **20 Aralık — Rapor ve şemalar (Taha).**
+  - `docs/diagrams/` altında üç Mermaid şeması yazıldı: `mimari.md`
+    (ayrıntılı dikey görünüm + rapor için sadeleştirilmiş yatay boru hattı),
+    `veri-akisi.md` (pencere yaşam döngüsü sıra diyagramı + koşu başlatma
+    sırası), `karar-mekanizmasi.md` (seviye durum makinesi + plan geçişleri).
+    Kaynaklar metin tabanlı tutuldu; `docs/diagrams/img/` altına PNG ve SVG
+    olarak üretildi.
+  - **Ölçüldü — gecikmenin dağılımı.** `system_latency` tablosundaki 92 komut
+    üzerinden: kaynak okumadan karara 3845 ms, karardan uygulamaya 312 ms,
+    uçtan uca 4248 ms (p90 4753, en kötü 6502). Yani gecikmenin **%90.5'i
+    analiz tarafında**, yalnızca %7.3'ü kontrol yolunda. 10 sn pencere +
+    5 sn watermark yapısal bir alt sınır oluşturuyor; gecikmeyi düşürmek
+    isteyen çalışma bunları hedeflemeli, komut iletimini değil.
+  - `docs/rapor.md` yazıldı. Proje dokümanı §9'un istediği başlıkların
+    tamamı karşılandı: problem tanımı, seçilen gerçek konum, veri/senaryo
+    hazırlama, yazılım mimarisi, threshold mantığı, deneysel tasarım,
+    sonuçlar, tartışma, ayrıca **kullanılan harita, veri kaynağı ve üçüncü
+    taraf kütüphaneler** (§IV-F ve Kaynaklar).
+  - README güncellendi: durum bloğu, senaryo tablosundaki `_belirlenecek_`
+    yer tutucuları gerçek dosya adlarıyla dolduruldu, sonuç özeti ve şema
+    bağlantısı eklendi.
+  - **Şema üretiminde iki pürüz giderildi.** Mermaid CDN'i önizleme
+    ortamında engellendiği için bundle yerele alındı; `mmdc` ise Chromium
+    indirmediğinden sistemdeki Chrome `executablePath` ile gösterildi.
+    Ayrıca seviye durum makinesi `direction LR` ile kenarları karıştırdığı,
+    sıra diyagramında katılımcı adları tırnaklarıyla birlikte basıldığı
+    için ikisi de düzeltilip yeniden üretildi.
+
 ## 3. Proje ne yapacak (özet)
 
 Birbirine bağlı üç sinyalize kavşak SUMO'da simüle edilir. Araç ve kavşak
@@ -404,14 +432,17 @@ Kesin liste `CONTRACT.md` dosyasında. Özet:
 1. ~~Aşama 5 — Deney otomasyonu ve analiz (Taha)~~ **tamamlandı
    (19 Aralık).**
 2. ~~Aşama 5 — 18 Final Deney Koşusu (Taha)~~ **tamamlandı (19 Aralık).**
-3. **Aşama 5 — Rapor (Mustafa + Taha):** Kendi rapor bölümlerinin yazılıp
-   tek dilden geçirilmesi. Sayılar hazır: tablolar
-   `experiments/outputs/analysis/` altında, tartışılacak üç nokta yukarıdaki
-   19 Aralık kaydında (normal senaryoda sıfır müdahale, eşiklerin pratikte
-   tek metrikle tetiklenmesi, adaptif koşuların birebir tekrarlanmaması).
-4. **Aşama 5 — Temiz Makine Testi (Mustafa + Taha):** Farklı bir
-   bilgisayarda sıfırdan `docker compose up -d --build` doğrulaması.
-5. **Mimari ve veri akışı şemaları (Mustafa):** `docs/diagrams/` hâlâ boş.
+3. ~~Aşama 5 — Rapor~~ **tamamlandı (20 Aralık).** `docs/rapor.md`,
+   proje dokümanı §9'un istediği tüm başlıkları içerecek biçimde yazıldı.
+4. ~~Mimari ve veri akışı şemaları~~ **tamamlandı (20 Aralık).**
+   `docs/diagrams/` altında üç Mermaid kaynağı ve `img/` altında
+   üretilmiş PNG/SVG'ler.
+5. **Temiz Makine Testi (Mustafa + Taha):** Farklı bir bilgisayarda
+   sıfırdan `git clone` + `docker compose up -d --build` doğrulaması.
+   Proje dokümanı §9 bunu açıkça istiyor: "teslim edilen çalışma başka bir
+   bilgisayarda yeniden çalıştırılabilir olmalıdır."
+6. **Raporun IEEE şablonuna dökülmesi:** `docs/rapor.md` içerik kaynağıdır;
+   teslim için iki sütunlu IEEE düzeninde bir belgeye aktarılacak.
 
 ## 6. Riskler ve açık konular
 
