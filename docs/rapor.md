@@ -354,12 +354,9 @@ minimum plan tutma süresi şartlarına bağlıdır.
 ### D. Hangi Kola Öncelik Verilir
 
 Yoğunluk `high` olduğunda hangi planın devreye gireceği, **şerit başına** kuyruk
-karşılaştırmasıyla belirlenir:
-
-```
-main_queue_per_lane >= side_queue_per_lane  →  plan_1
-aksi halde                                  →  plan_2
-```
+karşılaştırmasıyla belirlenir: `main_queue_per_lane` değeri
+`side_queue_per_lane` değerine eşit veya ondan büyükse `plan_1`, aksi halde
+`plan_2` seçilir.
 
 Toplam kuyruk kullanılsaydı, dört şeritli ana yol tek şeritli yan yola karşı her
 zaman haksız biçimde öne çıkardı.

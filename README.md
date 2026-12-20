@@ -6,8 +6,23 @@ SUMO, Kafka ve Spark Structured Streaming ile gerçek zamanlı veri akışı üz
 > **Durum:** Sistem uçtan uca kapalı döngüde çalışıyor ve 18 koşuluk final
 > deney serisi tamamlandı. Adaptif kontrol, ani talep artışında ortalama
 > bekleme süresini %24.0, şerit kapasitesi kaybında %24.1 azalttı. Sonuç
-> tabloları ve grafikleri `experiments/outputs/analysis/`, final raporu
-> [`docs/rapor.md`](docs/rapor.md) altında.
+> tabloları ve grafikleri `experiments/outputs/analysis/` altında. Kurulum
+> temiz bir ortamda sıfırdan doğrulandı.
+
+## 📄 Proje Raporu
+
+Final raporu iki biçimde hazırdır:
+
+- **[docs/rapor.pdf](docs/rapor.pdf)** — IEEE iki sütunlu düzende, okunmaya
+  hazır sürüm
+- **[docs/rapor.md](docs/rapor.md)** — içeriğin kaynağı; PDF bundan üretilir
+  (`python docs/build_rapor.py`)
+
+Rapor; problem tanımı, seçilen gerçek konum, senaryo hazırlama, yazılım
+mimarisi, eşik mantığı, deneysel tasarım, bulgular ve tartışma bölümlerini
+içerir. Şemalar [docs/diagrams/](docs/diagrams/) altındadır.
+
+---
 
 Kocaeli Üniversitesi, Teknoloji Fakültesi, Bilişim Sistemleri Mühendisliği
 Yazılım Geliştirme Laboratuvarı I — 2026/27 Güz, 2. Proje
@@ -87,7 +102,10 @@ experiments/
   analyze_results.py  Sonuç tabloları ve grafikler
   outputs/            Koşu çıktıları ve run_manifest.json
 docs/
-  rapor.md            Final raporu
+  rapor.md            Final raporunun içerik kaynağı
+  rapor.pdf           IEEE düzeninde üretilmiş rapor
+  build_rapor.py      rapor.md -> IEEE iki sütunlu PDF
+  build_teslim.py     Teslim için iki .txt dosyasını üretir
   DURUM.md            Projenin güncel durumu ve karar notları
   diagrams/           Mermaid kaynakları ve üretilmiş görseller
 ```

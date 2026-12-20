@@ -12,12 +12,12 @@ için tutulur. Değişiklik yapan günceller ve koduyla aynı commit'te gönderi
 
 ## 1. Tek cümleyle durum
 
-**Aşama 1-5 tamamlandı; rapor ve şemalar yazıldı.** 18 final koşusu temiz
-alındı, analiz üretildi, üç Mermaid şeması (mimari, veri akışı, karar
-mekanizması) çizildi ve `docs/rapor.md` IEEE bölüm düzeninde yazıldı.
-Adaptif kontrol yüklü senaryolarda ortalama bekleme süresini `surge`'de
-**-%24.0**, `lane_drop`'ta **-%24.1** düşürdü. Geriye yalnızca **temiz
-makine testi** ve raporun IEEE şablonuna dökülmesi kaldı.
+**Proje tamamlandı.** 18 final koşusu temiz alındı, analiz üretildi, üç
+Mermaid şeması çizildi, rapor IEEE iki sütunlu düzende PDF olarak üretildi
+ve temiz makine testi sıfır volume üzerinde tam olarak yapıldı. Adaptif
+kontrol yüklü senaryolarda ortalama bekleme süresini `surge`'de **-%24.0**,
+`lane_drop`'ta **-%24.1** düşürdü. Geriye yalnızca **teslim** (iki `.txt`
+dosyasının yüklenmesi) ve **sunum hazırlığı** kaldı.
 
 ## 2. En son ne yapıldı
 
@@ -351,6 +351,33 @@ makine testi** ve raporun IEEE şablonuna dökülmesi kaldı.
     sürümü hâlâ sınanmadı; Mustafa'nın makinesinde bir kez çalıştırmak
     yine de iyi olur.
 
+- **20 Aralık — Rapor PDF'i ve teslim paketi (Taha).**
+  - **Teslim biçimi netleşti.** Teslim yerine yalnızca iki `.txt` dosyası
+    yükleniyor: `grupNo_kaynakkod.txt` (tüm kaynak kodlar) ve `grupNo.txt`
+    (GitHub bağlantısı). Rapor bu ikisinden biri değil; proje dokümanı §9
+    raporu ayrıca istiyor ve README'yi ayrı bir şart olarak sayıyor.
+    Dolayısıyla **rapor depoda duruyor** ve hocaya `grupNo.txt`'deki
+    bağlantı üzerinden ulaşıyor. README'nin başına belirgin bir
+    yönlendirme konuldu.
+  - **`docs/build_rapor.py`:** `rapor.md`'yi IEEE iki sütunlu düzende PDF'e
+    çeviriyor. İçeriğin tek kaynağı markdown; PDF her zaman ondan yeniden
+    üretilebiliyor, yani metin iki yerde tutulmuyor. Araç zinciri olarak
+    pandoc/LibreOffice yoktu; `markdown` paketi + özel CSS + Chrome
+    headless `--print-to-pdf` ile çözüldü. Çıktı 8 sayfa.
+  - **`docs/build_teslim.py`:** İzlenen metin dosyalarını içindekiler
+    listesiyle birlikte tek `.txt`'de topluyor ve bağlantı dosyasını
+    yazıyor. 38 dosya, 364 KB, 8274 satır. Üretilen dosyalar `teslim/`
+    altına düşüyor ve `.gitignore`'da; depo kendi kaynağını ikinci kez
+    barındırmıyor.
+  - **Düzeltilen üç dizgi sorunu:** Tablo X'te "(−%24.1)" satır sonunda
+    bölünüyordu (nowrap eklendi, kalın yazılmış hücreler dahil); V-D'deki
+    kod bloğu iki sütunda okunmaz hâlde sarılıyordu (düz metne çevrildi);
+    karşılaştırma grafiği iki sütuna yayıldığı için sayfa sonunda büyük
+    boşluk bırakıyordu (tek sütuna alındı, rapor 9 sayfadan 8'e indi).
+  - **Grup numarası 7.** Teslim dosyaları üretildi ve içerik doğrulandı:
+    40 dosya, 382 KB, 8832 satır; depodaki 13 Python dosyasının tamamı
+    içeride, dosya ayracı sayısı içindekiler listesiyle tutuyor.
+
 ## 3. Proje ne yapacak (özet)
 
 Birbirine bağlı üç sinyalize kavşak SUMO'da simüle edilir. Araç ve kavşak
@@ -495,8 +522,16 @@ Kesin liste `CONTRACT.md` dosyasında. Özet:
    `--no-cache --pull` imaj kurulumu, sıfırdan şema, provisioning ve tam
    uzunlukta kapalı döngü koşusu doğrulandı (yukarıdaki 20 Aralık kaydı).
    Kalan çekince: farklı bir fiziksel makine hâlâ denenmedi.
-6. **Raporun IEEE şablonuna dökülmesi:** `docs/rapor.md` içerik kaynağıdır;
-   teslim için iki sütunlu IEEE düzeninde bir belgeye aktarılacak.
+6. ~~Raporun IEEE şablonuna dökülmesi~~ **tamamlandı (20 Aralık).**
+   `docs/rapor.pdf`, `python docs/build_rapor.py` ile üretiliyor.
+7. **Teslim (25 Aralık 17:00): Grup numarası 7.** Dosyalar
+   `python docs/build_teslim.py --grup 7` ile üretiliyor; `teslim/`
+   altında `7_kaynakkod.txt` (40 dosya, 382 KB) ve `7.txt` (depo
+   bağlantısı) oluşuyor. Yalnızca bir kişinin yüklemesi yeterli — kimin
+   yükleyeceği Mustafa'yla netleştirilecek, ikisi birden yüklemesin.
+8. **Sunum hazırlığı (28 Aralık - 8 Ocak):** Kimin neyi anlatacağı ve demo
+   biçimi konuşulacak. Demo için canlı koşu yerine Grafana'yı hazır veriyle
+   göstermek daha güvenli; canlı koşu 4 dakika sürüyor.
 
 ## 6. Riskler ve açık konular
 

@@ -26,6 +26,14 @@ sumo/network/*.osm.pbf
 experiments/outputs/*/
 !experiments/outputs/analysis/
 
+# --- teslim icin uretilen dosyalar ---
+# docs/build_teslim.py ile her zaman yeniden uretilebilir; depo kendi
+# kaynagini ikinci kez barindirmasin.
+teslim/
+
+# build_rapor.py'nin ara ciktisi; teslim edilen bicim PDF.
+docs/rapor.html
+
 # --- stray simulation outputs ---
 tripinfo*.xml
 summary*.xml
