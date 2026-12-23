@@ -27,12 +27,6 @@ içerir. Şemalar [docs/diagrams/](docs/diagrams/) altındadır.
 Kocaeli Üniversitesi, Teknoloji Fakültesi, Bilişim Sistemleri Mühendisliği
 Yazılım Geliştirme Laboratuvarı I — 2026/27 Güz, 2. Proje
 
-## Ekip
-
-| Ad Soyad | Öğrenci No | Sorumluluk |
-| --- | --- | --- |
-| Muhammed Taha Sarıkaya | 241307012 | Altyapı, veritabanı, karar servisi, dashboard, deneyler |
-| Mustafa Altay | 241307117 | SUMO ağı ve senaryolar, TraCI köprüsü, Spark akış analizi |
 
 ## Problem
 
@@ -288,9 +282,3 @@ Karar kurallarının birim testleri SUMO, Kafka ve ClickHouse olmadan çalışı
 ```bash
 python -m unittest decision_service.test_rules -v
 ```
-
-## Teslim tarihleri
-
-- Grup oluşturma son tarih: 13 Kasım 2026, 23.59
-- Proje son teslim: 25 Aralık 2026, 17.00
-- Sunumlar: 28 Aralık 2026 – 8 Ocak 2027
